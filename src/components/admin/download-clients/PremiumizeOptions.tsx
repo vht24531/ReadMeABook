@@ -56,7 +56,7 @@ export function PremiumizeOptions({ value, onChange }: PremiumizeOptionsProps) {
       </div>
 
       <div>
-        <label htmlFor="premiumizeLookupLimit" className={labelClass}>Releases checked per search</label>
+        <label htmlFor="premiumizeLookupLimit" className={labelClass}>Release pages looked up per search</label>
         <Input
           id="premiumizeLookupLimit"
           type="number"
@@ -66,8 +66,8 @@ export function PremiumizeOptions({ value, onChange }: PremiumizeOptionsProps) {
           onChange={(e) => set('lookupLimit', Number(e.target.value))}
         />
         <p className={hintClass}>
-          The top-ranked torrents whose info hash is looked up and cache-checked. Indexers that only give the hash on
-          the release page (e.g. AudioBook Bay) cost one page fetch each.
+          Torrents whose indexer gives no info hash in search results (e.g. AudioBook Bay) need one release-page fetch
+          each; this caps those fetches. Results that include the hash are always all checked.
         </p>
       </div>
 

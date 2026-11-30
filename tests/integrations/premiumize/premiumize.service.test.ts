@@ -150,8 +150,8 @@ describe('getDownload status mapping', () => {
     const first = await service.getDownload('tr1');
     expect(first?.status).toBe('downloading');
     expect(first!.progress).toBeGreaterThanOrEqual(0.5);
-    await flush();
-    await flush();
+    // The finish writes the state file (real disk I/O): wait for it, not for a fixed number of ticks
+    await vi.waitFor(async () => expect((await new TransferStateStore(dir).read('tr1'))?.done).toBe(true));
 
     const done = await service.getDownload('tr1');
     expect(done).toMatchObject({ status: 'completed', progress: 1, size: 100, downloadPath: path.join(dir, 'The Book') });

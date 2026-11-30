@@ -142,15 +142,25 @@ export async function applyPremiumizeCache<T extends CacheRankable>(
   const { settings, sourceAuth, automatic } = options;
   const summary: CacheRankSummary = { checked: 0, cached: 0, dropped: 0 };
   const torrents = ranked.filter(isTorrent);
-  const targets = torrents.slice(0, settings.lookupLimit);
+  // The lookup limit caps page fetches only: results whose hash is already known (indexer
+  // infohash, magnet) or remembered are all checked in the same single API call, so one
+  // torrent listed by two indexers (Knaben mirrors The Pirate Bay) never shows two states
+  const free = torrents.map((r) => knownInfoHash(r) ?? cachedHash(r.guid || r.downloadUrl));
+  const targets = torrents.filter((r, i) => !free[i]).slice(0, settings.lookupLimit);
   for (const r of ranked) if (isTorrent(r)) r.premiumizeCache = 'unknown';
-  if (targets.length === 0) return { results: ranked, summary };
+  if (targets.length === 0 && free.every((h) => !h)) return { results: ranked, summary };
 
   try {
-    const hashes = await mapLimit(targets, LOOKUP_CONCURRENCY, (r) => resolveHash(r, sourceAuth));
-    const withHash = targets.map((r, i) => ({ r, hash: hashes[i] })).filter((x): x is { r: T; hash: string } => !!x.hash);
+    const fetched = await mapLimit(targets, LOOKUP_CONCURRENCY, (r) => resolveHash(r, sourceAuth));
+    const byResult = new Map<T, string>();
+    torrents.forEach((r, i) => { if (free[i]) byResult.set(r, free[i]!); });
+    targets.forEach((r, i) => { if (fetched[i]) byResult.set(r, fetched[i]!); });
+    const withHash = [...byResult].map(([r, hash]) => ({ r, hash }));
     if (withHash.length > 0) {
-      const statuses = await api.checkCache(withHash.map((x) => x.hash));
+      const unique = [...new Set(withHash.map((x) => x.hash))];
+      const answers = await api.checkCache(unique);
+      const cachedByHash = new Map(unique.map((h, i) => [h, !!answers[i]?.cached]));
+      const statuses = withHash.map((x) => ({ cached: cachedByHash.get(x.hash) }));
       withHash.forEach(({ r, hash }, i) => {
         summary.checked++;
         r.infoHash ??= hash;

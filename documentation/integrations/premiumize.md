@@ -17,13 +17,13 @@ Premiumize replaces a local torrent client. A grabbed release becomes a Premiumi
 |---|---|---|
 | `cachedOnly` | false | Automatic search grabs only cached torrents; none cached → request goes `awaiting_search` (retried later). Interactive search unaffected |
 | `cacheBonus` | 50 | % of base score added to a cached release (0-100) |
-| `lookupLimit` | 6 | Top-ranked torrents whose hash is resolved + cache-checked per search (1-20) |
+| `lookupLimit` | 6 | Top-ranked torrents without a hash in the indexer result whose release page is fetched for it (1-20). Results with a known hash (most public trackers) are always all checked |
 | `cleanupCloud` | true | Delete cloud transfer + files after a verified import |
 
 ### Cache-aware ranking (`cache-ranking.ts`, `search-hook.ts`)
 - Runs after `rankTorrents` in automatic search, interactive search and admin torrent search, only when the enabled torrent client is Premiumize. Never throws: any failure → ranking unchanged.
 - Hash per result: indexer `infoHash` → magnet `downloadUrl`/`guid` → follow the download link (`resolveTorrentSource`, shared fetcher, Prowlarr key scoped). AudioBook Bay gives no hash in results, so each lookup is one page fetch; concurrency 2, 15 s timeout each, results cached in memory 24 h.
-- One `/cache/check` call (batched by 100). Cached → `premiumizeCache: 'cached'` + bonus modifier `Cached on Premiumize (+N%)`, re-sorted. Others `uncached`, or `unknown` (not checked / no hash).
+- One `/cache/check` call (batched by 100), each distinct hash once: the same torrent from two indexers always gets the same state. Cached → `premiumizeCache: 'cached'` + bonus modifier `Cached on Premiumize (+N%)`, re-sorted. Others `uncached`, or `unknown` (not checked / no hash).
 - UI: `PremiumizeCacheBadge` in interactive search rows (⚡ Cached / Not cached).
 
 ### Download lifecycle (`premiumize.service.ts`)

@@ -59,7 +59,24 @@ describe('applyPremiumizeCache', () => {
     expect(results[0].infoHash).toBe(H(2));
   });
 
-  it('only looks up the top N torrents; the rest stay unknown', async () => {
+  it('checks every result whose hash is already known in one call, each hash once (found in the UI)', async () => {
+    // Knaben mirrors The Pirate Bay: the same torrent arrives twice with the indexer's infohash
+    api.checkCache.mockResolvedValue([{ cached: true }, { cached: false }]);
+    const ranked = [
+      result(1, 90, { infoHash: H(1) }),
+      result(2, 89, { infoHash: H(1) }),
+      ...Array.from({ length: 8 }, (_, i) => result(10 + i, 80 - i, { infoHash: H(2) })),
+    ];
+    const settings = { ...DEFAULT_PREMIUMIZE_SETTINGS, lookupLimit: 1 };
+    await applyPremiumizeCache(ranked, api as never, { settings, automatic: false });
+    expect(api.checkCache).toHaveBeenCalledTimes(1);
+    expect(api.checkCache).toHaveBeenCalledWith([H(1), H(2)]);
+    expect(sourceMock.resolveTorrentSource).not.toHaveBeenCalled();
+    expect(ranked.filter((r) => r.premiumizeCache === 'cached')).toHaveLength(2);
+    expect(ranked.filter((r) => r.premiumizeCache === 'uncached')).toHaveLength(8);
+  });
+
+  it('only fetches release pages for the top N torrents without a known hash; the rest stay unknown', async () => {
     api.checkCache.mockResolvedValue([{ cached: true }, { cached: true }]);
     const ranked = [result(1, 90), result(2, 80), result(3, 70)];
     await applyPremiumizeCache(ranked, api as never, { settings: { ...DEFAULT_PREMIUMIZE_SETTINGS, lookupLimit: 2 }, automatic: false });
