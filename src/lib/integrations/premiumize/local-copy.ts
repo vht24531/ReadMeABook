@@ -100,6 +100,7 @@ export async function copyFilesToLocal(
   onProgress({ totalBytes, doneBytes });
 
   for (const file of files) {
+    signal?.throwIfAborted();
     const target = joinInside(localDir, file.relativePath);
     if (!target) throw new Error(`Unsafe cloud file path: ${file.relativePath}`);
     if ((await sizeOf(target)) === file.size) continue;

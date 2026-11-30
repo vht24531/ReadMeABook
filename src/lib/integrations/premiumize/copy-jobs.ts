@@ -25,6 +25,8 @@ export interface CopyJobStatus {
 
 interface CopyJob extends CopyJobStatus {
   abort: AbortController;
+  /** Resolves once the copy stopped (finished, failed or aborted) */
+  settled: Promise<void>;
   sampleAt: number;
   sampleBytes: number;
 }
@@ -60,6 +62,7 @@ export function startCopy(
     speed: 0,
     failures: previous?.failures ?? 0,
     abort: new AbortController(),
+    settled: Promise.resolve(),
     sampleAt: now,
     sampleBytes: previous?.doneBytes ?? 0,
   };
@@ -76,8 +79,9 @@ export function startCopy(
     }
   };
 
-  run(job.abort.signal, onProgress)
+  job.settled = run(job.abort.signal, onProgress)
     .then(async (bytes) => {
+      if (job.abort.signal.aborted) return;
       await onDone(bytes);
       job.running = false;
       job.done = true;
@@ -94,14 +98,27 @@ export function startCopy(
     });
 }
 
-/** Stop a running copy and forget it (cancel / delete) */
-export function cancelCopy(transferId: string): void {
+/** Longest wait for an aborted copy to stop before its files are removed */
+const CANCEL_WAIT_MS = 10_000;
+
+/**
+ * Stop a running copy and forget it (cancel / delete). Resolves once the copy stopped
+ * writing (or after 10 s), so removing its folder next can't race the last writes.
+ */
+export async function cancelCopy(transferId: string): Promise<void> {
   const job = jobs.get(transferId);
-  if (job?.running) job.abort.abort();
   jobs.delete(transferId);
+  if (!job?.running) return;
+  job.abort.abort();
+  let timer: NodeJS.Timeout | undefined;
+  await Promise.race([
+    job.settled,
+    new Promise<void>((resolve) => { timer = setTimeout(resolve, CANCEL_WAIT_MS); }),
+  ]);
+  if (timer) clearTimeout(timer);
 }
 
 /** Tests only */
-export function resetCopyJobs(): void {
-  for (const id of [...jobs.keys()]) cancelCopy(id);
+export async function resetCopyJobs(): Promise<void> {
+  await Promise.all([...jobs.keys()].map((id) => cancelCopy(id)));
 }

@@ -16,7 +16,7 @@ vi.mock('@/lib/integrations/premiumize/source', () => sourceMock);
 import { PremiumizeService } from '@/lib/integrations/premiumize/premiumize.service';
 import { PremiumizeApiError, type PremiumizeTransfer } from '@/lib/integrations/premiumize/api';
 import { TransferStateStore } from '@/lib/integrations/premiumize/state';
-import { copyStatus, MAX_COPY_FAILURES, resetCopyJobs } from '@/lib/integrations/premiumize/copy-jobs';
+import { cancelCopy, copyStatus, MAX_COPY_FAILURES, resetCopyJobs } from '@/lib/integrations/premiumize/copy-jobs';
 import { DEFAULT_PREMIUMIZE_SETTINGS } from '@/lib/integrations/premiumize/settings';
 
 const HASH = '84a0cb46662577dc7df54bbce56b6d45eee83461';
@@ -53,7 +53,7 @@ beforeEach(async () => {
   copyMock.listTransferFiles.mockResolvedValue([{ relativePath: 'a.mp3', size: 100, link: 'L' }]);
 });
 afterEach(async () => {
-  resetCopyJobs();
+  await resetCopyJobs();
   await fs.rm(dir, { recursive: true, force: true });
 });
 
@@ -190,6 +190,50 @@ describe('getDownload status mapping', () => {
     const failed = await service.getDownload('tr1');
     expect(failed).toMatchObject({ status: 'failed' });
     expect(failed?.errorMessage).toContain('network down');
+  });
+});
+
+describe('cancel during the local copy (found driving the UI)', () => {
+  it('stops the running copy before removing its folder, so nothing is written afterwards', async () => {
+    let sawAbort = false;
+    copyMock.copyFilesToLocal.mockImplementation((_f: unknown, d: string, _p: unknown, signal: AbortSignal) =>
+      new Promise((_resolve, reject) => {
+        signal.addEventListener('abort', () => {
+          sawAbort = true;
+          // A real stream needs a moment to stop: one last write lands, then it fails
+          setTimeout(() => fs.mkdir(d, { recursive: true })
+            .then(() => fs.writeFile(path.join(d, 'late.mp3'), 'x'))
+            .finally(() => reject(new Error('aborted'))), 20);
+        });
+      }));
+    api.listTransfers.mockResolvedValue([transfer({ status: 'finished', file_id: 'f1' })]);
+    await service.getDownload('tr1');
+    const local = (await new TransferStateStore(dir).read('tr1'))!.localDir!;
+    await fs.mkdir(local, { recursive: true });
+
+    await service.deleteDownload('tr1', true);
+    await new Promise((r) => setTimeout(r, 60));
+    expect(sawAbort).toBe(true);
+    await expect(fs.access(local)).rejects.toThrow();
+  });
+
+  it('an aborted copy that still completes never marks the transfer done', async () => {
+    // The last file finished just as the cancel came in: the copy resolves instead of throwing
+    let finish!: () => void;
+    copyMock.copyFilesToLocal.mockImplementation(() => new Promise((resolve) => { finish = () => resolve(5); }));
+    api.listTransfers.mockResolvedValue([transfer({ status: 'finished', file_id: 'f1' })]);
+    await service.getDownload('tr1');
+    await flush();
+    const cancel = cancelCopy('tr1');
+    finish();
+    await cancel;
+    await new Promise((r) => setTimeout(r, 100)); // room for the state write the old code made
+    expect((await new TransferStateStore(dir).read('tr1'))?.done).toBeUndefined();
+  });
+
+  it('reports no added time, so a skewed clock never disowns RMAB\'s own transfer', async () => {
+    api.listTransfers.mockResolvedValue([transfer({ created_at: 1_900_000_000 })]);
+    expect((await service.getDownload('tr1'))?.addedAt).toBeUndefined();
   });
 });
 

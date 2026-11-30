@@ -141,7 +141,9 @@ export class PremiumizeService implements IDownloadClient {
       name: t.name,
       category: this.defaultCategory,
       eta: 0,
-      addedAt: t.created_at ? new Date(t.created_at * 1000) : undefined,
+      // No addedAt on purpose: created_at comes from Premiumize's clock, and the shared
+      // ownership rules compare it with RMAB's (a skewed host clock made RMAB disown its own
+      // transfers). Every add makes a new transfer id, so "re-added" can't happen anyway.
     };
     const cloudProgress = Math.min(1, Math.max(0, t.progress ?? 0));
 
@@ -221,7 +223,7 @@ export class PremiumizeService implements IDownloadClient {
 
   /** Removes the cloud transfer (and its cloud files); with deleteFiles also the local copy */
   async deleteDownload(id: string, deleteFiles: boolean = false): Promise<void> {
-    cancelCopy(id);
+    await cancelCopy(id);
     const state = await this.state.read(id);
     await this.deleteTransferQuietly(id);
     if (deleteFiles && state?.localDir) {
@@ -234,7 +236,7 @@ export class PremiumizeService implements IDownloadClient {
 
   /** After a verified import: drop the cloud copy (when enabled) and the local state */
   async postProcess(id: string): Promise<void> {
-    cancelCopy(id);
+    await cancelCopy(id);
     if (this.settings.cleanupCloud) {
       await this.deleteTransferQuietly(id);
       logger.info(`Removed Premiumize transfer ${id} from the cloud after import`);
