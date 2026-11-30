@@ -17,6 +17,9 @@ import { SABnzbdService } from '@/lib/integrations/sabnzbd.service';
 import { NZBGetService } from '@/lib/integrations/nzbget.service';
 import { TransmissionService } from '@/lib/integrations/transmission.service';
 import { DelugeService } from '@/lib/integrations/deluge.service';
+import { PremiumizeApi } from '@/lib/integrations/premiumize/api';
+import { PremiumizeService } from '@/lib/integrations/premiumize/premiumize.service';
+import { normalizePremiumizeSettings, type PremiumizeSettings } from '@/lib/integrations/premiumize/settings';
 import { PathMappingConfig } from '@/lib/utils/path-mapper';
 import { ownsCategory } from '@/lib/utils/download-category';
 import { IDownloadClient, DownloadClientType, ProtocolType, CLIENT_PROTOCOL_MAP, getClientDisplayName } from '@/lib/interfaces/download-client.interface';
@@ -39,6 +42,7 @@ export interface DownloadClientConfig {
   ownedCategory?: string; // The category ReadMeABook created in this client (download-category.ts)
   customPath?: string; // Relative sub-path appended to download_dir
   postImportCategory?: string; // Category to assign after import (torrent clients only)
+  premiumize?: Partial<PremiumizeSettings>; // Premiumize only: cache ranking + cloud cleanup options
 }
 
 
@@ -198,6 +202,14 @@ export class DownloadClientManager {
         return this.createTransmissionService(config, downloadDir);
       case 'deluge':
         return this.createDelugeService(config, downloadDir);
+      case 'premiumize':
+        // URL is optional (defaults to the public API); the API key is stored in the password field
+        return new PremiumizeService(
+          new PremiumizeApi(config.password, config.url || undefined),
+          downloadDir,
+          config.category || 'readmeabook',
+          normalizePremiumizeSettings(config.premiumize)
+        );
       default:
         throw new Error(`Unsupported download client type: ${config.type}`);
     }
@@ -238,7 +250,8 @@ export class DownloadClientManager {
 
       if (result.success) {
         const versionSuffix = result.version ? ` (v${result.version})` : '';
-        return { success: true, message: `Successfully connected to ${config.name}${versionSuffix}` };
+        const detailSuffix = result.detail ? `: ${result.detail}` : '';
+        return { success: true, message: `Successfully connected to ${config.name}${versionSuffix}${detailSuffix}` };
       }
 
       return { success: false, message: result.message || 'Connection failed' };

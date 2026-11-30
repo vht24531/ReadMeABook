@@ -9,6 +9,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireAuth, AuthenticatedRequest } from '@/lib/middleware/auth';
 import { getProwlarrService } from '@/lib/integrations/prowlarr.service';
 import { rankTorrents } from '@/lib/utils/ranking-algorithm';
+import { withPremiumizeCache } from '@/lib/integrations/premiumize/search-hook';
 import { groupIndexersByCategories, getGroupDescription } from '@/lib/utils/indexer-grouping';
 import { addGroupSearch, logSearchSummary, newSearchStats, recordFailure, searchFailureSummary } from '@/lib/utils/indexer-search-failures';
 import { getLanguageForRegion } from '@/lib/constants/language-config';
@@ -169,13 +170,13 @@ export async function POST(request: NextRequest) {
       // Rank torrents using the ranking algorithm with indexer priorities and flag configs
       // Note: rankTorrents now filters out results < 20 MB internally
       // requireAuthor: false - interactive search, show all results for user decision
-      const rankedResults = rankTorrents(results, { title, author, durationMinutes }, {
+      const rankedResults = (await withPremiumizeCache(rankTorrents(results, { title, author, durationMinutes }, {
         indexerPriorities,
         flagConfigs,
         requireAuthor: false,  // Interactive mode - let user decide
         stopWords: langConfig.stopWords,
         characterReplacements: langConfig.characterReplacements,
-      });
+      }), { automatic: false, logger })).results;  // Premiumize: cached releases marked and boosted
 
       // Log filter results
       const postFilterCount = rankedResults.length;

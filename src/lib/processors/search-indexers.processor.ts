@@ -7,6 +7,7 @@ import { SearchIndexersPayload, getJobQueueService } from '../services/job-queue
 import { prisma } from '../db';
 import { getProwlarrService } from '../integrations/prowlarr.service';
 import { getRankingAlgorithm, AUTO_SEARCH_MIN_MB_PER_MINUTE } from '../utils/ranking-algorithm';
+import { withPremiumizeCache } from '../integrations/premiumize/search-hook';
 import { drmReleaseMarker } from '../utils/drm-release';
 import { groupIndexersByCategories, getGroupDescription } from '../utils/indexer-grouping';
 import { RMABLogger } from '../utils/logger';
@@ -247,7 +248,7 @@ export async function processSearchIndexers(payload: SearchIndexersPayload, atte
         logger.info(`Skipping "${result.title}" (${result.indexer}): Audible DRM release (${marker}), can't be played`);
       }
     }
-    const rankedResults = ranker.rankTorrents(searchResults, {
+    const rankedResults = (await withPremiumizeCache(ranker.rankTorrents(searchResults, {
       title: effectiveSearchTitle,
       author: audiobook.author,
       durationMinutes,
@@ -261,7 +262,7 @@ export async function processSearchIndexers(payload: SearchIndexersPayload, atte
       characterReplacements: langConfig.characterReplacements,
       minMBPerMinute: AUTO_SEARCH_MIN_MB_PER_MINUTE,  // Automatic only; interactive lists everything
       rejectDrm: true,  // Automatic only; interactive lists everything
-    });
+    }), { automatic: true, logger })).results;  // Premiumize as torrent client: cached releases first
 
     // Log size filter results (the floor applies only when the runtime is known); DRM rejects are logged above
     const sizeFilteredCount = preFilterCount - drmRejected - rankedResults.length;

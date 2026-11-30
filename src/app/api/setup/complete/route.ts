@@ -158,9 +158,9 @@ export async function POST(request: NextRequest) {
           { status: 400 }
         );
       }
-      if (client.type === 'sabnzbd' && !client.password) {
+      if ((client.type === 'sabnzbd' || client.type === 'premiumize') && !client.password) {
         return NextResponse.json(
-          { success: false, error: 'SABnzbd API key is required' },
+          { success: false, error: `${client.type === 'premiumize' ? 'Premiumize' : 'SABnzbd'} API key is required` },
           { status: 400 }
         );
       }

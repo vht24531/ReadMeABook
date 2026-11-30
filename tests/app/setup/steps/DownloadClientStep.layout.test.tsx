@@ -41,7 +41,7 @@ const expectWrappingHeaders = () => {
     expect(heading.parentElement!.className.split(/\s+/), name).toContain('flex-1');
     const row = heading.parentElement!.parentElement as HTMLElement;
     const badge = row.querySelector(':scope > span') as HTMLElement;
-    expect(badge?.textContent, name).toMatch(/^(Torrent|Usenet)$/);
+    expect(badge?.textContent, name).toMatch(/^(Torrent|Usenet|Torrent · Cloud)$/);
     expect(row.className.split(/\s+/), name).toEqual(expect.arrayContaining(['flex', 'flex-wrap', 'gap-x-2']));
   }
 };
@@ -55,7 +55,7 @@ describe('Add Download Client cards (#581)', () => {
     vi.unstubAllGlobals();
   });
 
-  it('wizard: five cards in a grid of at most three columns, badges wrap instead of overlapping', () => {
+  it('wizard: six cards in a grid of at most three columns, badges wrap instead of overlapping', () => {
     renderStep();
     const grid = addCardGrid();
     expect(grid.children).toHaveLength(CLIENT_NAMES.length);
@@ -74,7 +74,7 @@ describe('Add Download Client cards (#581)', () => {
     renderStep();
     const intro = screen.getByText(/^Add at least one download client\./);
     expect(intro.textContent).toContain(
-      'a torrent client (qBittorrent, Transmission, or Deluge) and/or a usenet client (SABnzbd or NZBGet)'
+      'a torrent client (qBittorrent, Transmission, Deluge, or Premiumize) and/or a usenet client (SABnzbd or NZBGet)'
     );
     for (const name of CLIENT_NAMES) expect(intro.textContent, name).toContain(name);
   });

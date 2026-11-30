@@ -7,6 +7,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireAuth, requireAdmin, AuthenticatedRequest } from '@/lib/middleware/auth';
 import { getConfigService } from '@/lib/services/config.service';
 import { getDownloadClientManager, invalidateDownloadClientManager, DownloadClientConfig } from '@/lib/services/download-client-manager.service';
+import { normalizePremiumizeSettings } from '@/lib/integrations/premiumize/settings';
 import { SUPPORTED_CLIENT_TYPES, CLIENT_PROTOCOL_MAP, DownloadClientType, getClientDisplayName } from '@/lib/interfaces/download-client.interface';
 import { serializeDownloadClients } from '@/lib/services/download-client-storage';
 import { RMABLogger } from '@/lib/utils/logger';
@@ -69,6 +70,7 @@ export async function POST(request: NextRequest) {
           category,
           customPath,
           postImportCategory,
+          premiumize,
         } = body;
 
         // Validate type
@@ -89,9 +91,9 @@ export async function POST(request: NextRequest) {
           );
         }
 
-        if (type === 'sabnzbd' && !password) {
+        if ((type === 'sabnzbd' || type === 'premiumize') && !password) {
           return NextResponse.json(
-            { error: 'API key is required for SABnzbd' },
+            { error: `API key is required for ${getClientDisplayName(type)}` },
             { status: 400 }
           );
         }
@@ -145,6 +147,7 @@ export async function POST(request: NextRequest) {
           category: category || 'readmeabook',
           customPath: customPath || undefined,
           postImportCategory: postImportCategory || undefined,
+          ...(type === 'premiumize' ? { premiumize: normalizePremiumizeSettings(premiumize) } : {}),
         };
 
         // Test connection before saving

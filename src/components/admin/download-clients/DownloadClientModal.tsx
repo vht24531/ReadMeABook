@@ -14,6 +14,8 @@ import { DownloadClientType, getClientDisplayName, CLIENT_PROTOCOL_MAP } from '@
 import { MASKED_PASSWORD } from '@/lib/utils/saved-credential';
 import { categoryInputError, existsInClient, isSharedCategory, normalizeCategory, sameCategory } from '@/lib/utils/download-category';
 import { DownloadCategoryField } from './DownloadCategoryField';
+import { PremiumizeOptions } from './PremiumizeOptions';
+import { DEFAULT_PREMIUMIZE_SETTINGS, normalizePremiumizeSettings, type PremiumizeSettings } from '@/lib/integrations/premiumize/settings';
 
 interface DownloadClientModalProps {
   isOpen: boolean;
@@ -38,6 +40,7 @@ interface DownloadClientModalProps {
     categoryInClient?: boolean;
     customPath?: string;
     postImportCategory?: string;
+    premiumize?: Partial<PremiumizeSettings>;
   };
   onSave: (client: any) => Promise<void>;
   apiMode: 'wizard' | 'settings';
@@ -56,10 +59,15 @@ export function DownloadClientModal({
 }: DownloadClientModalProps) {
   const type = mode === 'edit' ? initialClient?.type : clientType;
   const typeName = type ? getClientDisplayName(type) : '';
+  const isPremiumize = type === 'premiumize';
+  // API-key clients: no username; the password field holds the key
+  const usesApiKey = type === 'sabnzbd' || isPremiumize;
 
   // Form state
   const [name, setName] = useState('');
   const [url, setUrl] = useState('');
+  // Premiumize's URL is optional: the server routes still expect one, so send the public API
+  const effectiveUrl = isPremiumize && !url.trim() ? 'https://www.premiumize.me' : url;
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [enabled, setEnabled] = useState(true);
@@ -70,6 +78,7 @@ export function DownloadClientModal({
   const [category, setCategory] = useState('readmeabook');
   const [customPath, setCustomPath] = useState('');
   const [postImportCategory, setPostImportCategory] = useState('');
+  const [premiumize, setPremiumize] = useState<PremiumizeSettings>(DEFAULT_PREMIUMIZE_SETTINGS);
   const [availableCategories, setAvailableCategories] = useState<string[]>([]);
   const [fetchingCategories, setFetchingCategories] = useState(false);
   const categoryRequest = useRef(0); // only the newest category answer is shown
@@ -97,6 +106,7 @@ export function DownloadClientModal({
         setCategory(initialClient.category || 'readmeabook');
         setCustomPath(initialClient.customPath || '');
         setPostImportCategory(initialClient.postImportCategory || '');
+        setPremiumize(normalizePremiumizeSettings(initialClient.premiumize));
       } else {
         // Add mode defaults
         setName(typeName);
@@ -111,6 +121,7 @@ export function DownloadClientModal({
         setCategory('readmeabook');
         setCustomPath('');
         setPostImportCategory('');
+        setPremiumize(DEFAULT_PREMIUMIZE_SETTINGS);
       }
       setTestResult(null);
       setErrors({});
@@ -127,12 +138,12 @@ export function DownloadClientModal({
       newErrors.name = 'Name is required';
     }
 
-    if (!url.trim()) {
+    if (!url.trim() && !isPremiumize) {
       newErrors.url = 'URL is required';
     }
 
-    // SABnzbd always requires API key; qBittorrent credentials are optional (supports IP whitelist auth)
-    if (type === 'sabnzbd' && (!password.trim() || (mode === 'add' && password === MASKED_PASSWORD))) {
+    // SABnzbd and Premiumize always require an API key; qBittorrent credentials are optional (IP whitelist auth)
+    if (usesApiKey && (!password.trim() || (mode === 'add' && password === MASKED_PASSWORD))) {
       newErrors.password = 'API key is required';
     }
 
@@ -166,7 +177,7 @@ export function DownloadClientModal({
       const categoryData = {
         type,
         name,
-        url,
+        url: effectiveUrl,
         username: username || undefined,
         password: isPasswordMasked ? undefined : password,
         ...(mode === 'edit' && initialClient && isPasswordMasked ? { clientId: initialClient.id } : {}),
@@ -218,7 +229,7 @@ export function DownloadClientModal({
       const testData = {
         type,
         name,
-        url,
+        url: effectiveUrl,
         username: username || undefined,
         password: isPasswordMasked ? undefined : password,
         // Include clientId when editing so server can use stored password
@@ -301,8 +312,8 @@ export function DownloadClientModal({
       const clientData: any = {
         type,
         name,
-        url,
-        username: type !== 'sabnzbd' && type !== 'deluge' ? username : undefined,
+        url: effectiveUrl,
+        username: !usesApiKey && type !== 'deluge' ? username : undefined,
         password: password === MASKED_PASSWORD ? undefined : password, // Don't send masked password on edit
         enabled,
         disableSSLVerify,
@@ -313,6 +324,7 @@ export function DownloadClientModal({
         categoryInClient, // display-only preview for the wizard's card; the server decides ownership
         customPath: sanitizedCustomPath,
         postImportCategory,
+        ...(isPremiumize ? { premiumize: normalizePremiumizeSettings(premiumize) } : {}),
       };
 
       if (mode === 'edit' && initialClient) {
@@ -363,16 +375,16 @@ export function DownloadClientModal({
           <Input
             value={url}
             onChange={(e) => setUrl(e.target.value)}
-            placeholder={type === 'transmission' ? 'http://localhost:9091' : type === 'qbittorrent' ? 'http://localhost:8080' : type === 'deluge' ? 'http://localhost:8112' : type === 'nzbget' ? 'http://localhost:6789' : 'http://localhost:8081'}
+            placeholder={isPremiumize ? 'https://www.premiumize.me' : type === 'transmission' ? 'http://localhost:9091' : type === 'qbittorrent' ? 'http://localhost:8080' : type === 'deluge' ? 'http://localhost:8112' : type === 'nzbget' ? 'http://localhost:6789' : 'http://localhost:8081'}
             error={errors.url}
           />
           <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-            Web UI URL (e.g., http://localhost:8080)
+            {isPremiumize ? 'Optional: leave empty for https://www.premiumize.me' : 'Web UI URL (e.g., http://localhost:8080)'}
           </p>
         </div>
 
         {/* Username (qBittorrent, Transmission, NZBGet — not SABnzbd or Deluge) */}
-        {type !== 'sabnzbd' && type !== 'deluge' && (
+        {!usesApiKey && type !== 'deluge' && (
           <div>
             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
               Username
@@ -389,18 +401,23 @@ export function DownloadClientModal({
         {/* Password / API Key */}
         <div>
           <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-            {type === 'sabnzbd' ? 'API Key' : 'Password'}
+            {usesApiKey ? 'API Key' : 'Password'}
           </label>
           <Input
             type="password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            placeholder={type === 'sabnzbd' ? 'API Key from SABnzbd Config > General' : 'Password'}
+            placeholder={type === 'sabnzbd' ? 'API Key from SABnzbd Config > General' : isPremiumize ? 'API key from premiumize.me/account' : 'Password'}
             error={errors.password}
           />
           {type === 'sabnzbd' && (
             <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
               Found in SABnzbd under Config → General → API Key
+            </p>
+          )}
+          {isPremiumize && (
+            <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+              Found on premiumize.me under Account → API Key. Stored encrypted.
             </p>
           )}
           {type === 'nzbget' && (
@@ -480,8 +497,10 @@ export function DownloadClientModal({
           </p>
         </div>
 
-        {/* Post-Import Category (torrent clients only) */}
-        {type && CLIENT_PROTOCOL_MAP[type] === 'torrent' && (
+        {isPremiumize && <PremiumizeOptions value={premiumize} onChange={setPremiumize} />}
+
+        {/* Post-Import Category (torrent clients only; Premiumize has no categories to switch) */}
+        {type && CLIENT_PROTOCOL_MAP[type] === 'torrent' && !isPremiumize && (
           <div>
             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
               Post-Import Category
@@ -511,7 +530,8 @@ export function DownloadClientModal({
           </div>
         )}
 
-        {/* Remote Path Mapping */}
+        {/* Remote Path Mapping (not for Premiumize: RMAB writes the files itself) */}
+        {!isPremiumize && (
         <div className="border-t border-gray-200 dark:border-gray-700 pt-4">
           <div className="flex items-start mb-3">
             <input
@@ -563,6 +583,7 @@ export function DownloadClientModal({
             </div>
           )}
         </div>
+        )}
 
         {/* Test Result */}
         {testResult && (

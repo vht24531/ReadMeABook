@@ -12,7 +12,7 @@
 import type { Prisma } from '@/generated/prisma';
 import { prisma } from '../db';
 import { RMABLogger } from '../utils/logger';
-import { CLIENT_PROTOCOL_MAP, DownloadClientType, IDownloadClient } from '../interfaces/download-client.interface';
+import { CLIENT_PROTOCOL_MAP, DownloadClientType, IDownloadClient, isCloudClient } from '../interfaces/download-client.interface';
 import { evaluateSeeding, isUnlimitedSeeding } from '../utils/seeding-policy';
 import { FINISHED_REQUESTS, describeHolds, markOtherRowsRemoved, torrentHolds } from '../utils/shared-torrent';
 import { createIndexerConfigLookup, describeIgnoredIndexerId, parseSavedIndexers } from '../utils/indexer-config';
@@ -112,6 +112,15 @@ export async function processCleanupSeededTorrents(payload: CleanupSeededTorrent
         if (request.deletedAt) {
           await prisma.request.delete({ where: { id: request.id } });
           logger.info(`Hard-deleted orphaned Usenet request ${request.id}`);
+        }
+        return 'none';
+      }
+
+      // Cloud (debrid) clients never seed: nothing to clean up here
+      if (isCloudClient(downloadHistory.downloadClient)) {
+        if (request.deletedAt) {
+          await prisma.request.delete({ where: { id: request.id } });
+          logger.info(`Hard-deleted orphaned request ${request.id} (cloud download, no seeding)`);
         }
         return 'none';
       }

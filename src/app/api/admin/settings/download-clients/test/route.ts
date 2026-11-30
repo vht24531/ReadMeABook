@@ -92,9 +92,9 @@ export async function POST(request: NextRequest) {
           }
         }
 
-        if (type === 'sabnzbd' && !effectivePassword) {
+        if ((type === 'sabnzbd' || type === 'premiumize') && !effectivePassword) {
           return NextResponse.json(
-            { error: 'API key is required for SABnzbd' },
+            { error: `API key is required for ${type === 'premiumize' ? 'Premiumize' : 'SABnzbd'}` },
             { status: 400 }
           );
         }

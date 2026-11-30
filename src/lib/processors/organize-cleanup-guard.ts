@@ -7,7 +7,7 @@ import * as path from 'path';
 import { prisma } from '../db';
 import { RMABLogger } from '../utils/logger';
 import { getEncryptionService } from '../services/encryption.service';
-import { CLIENT_PROTOCOL_MAP, DownloadClientType } from '../interfaces/download-client.interface';
+import { CLIENT_PROTOCOL_MAP, DownloadClientType, isCloudClient } from '../interfaces/download-client.interface';
 import { normalizePath, removeEmptyParentDirectories } from '../utils/cleanup-helpers';
 import {
   assertSafeToDelete,
@@ -267,6 +267,11 @@ export async function planDownloadCleanup(
     // A client job RMAB took over (e.g. a SABnzbd duplicate, #329): its files are never removed
     logger?.info(`Download ${downloadHistory.downloadClientId} was already in ${downloadHistory.downloadClient} when RMAB grabbed it; download kept`);
     return null;
+  }
+
+  if (isCloudClient(downloadHistory.downloadClient)) {
+    // Cloud (debrid) client: nothing seeds, the local copy exists only for this import
+    return { kind: 'indexer', downloadHistory, indexerId: downloadHistory.indexerId };
   }
 
   const indexersConfig = await readIndexers();

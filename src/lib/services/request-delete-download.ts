@@ -9,7 +9,7 @@
 import type { DownloadHistory } from '@/generated/prisma';
 import { prisma } from '../db';
 import { RMABLogger } from '../utils/logger';
-import { CLIENT_PROTOCOL_MAP, DownloadClientType } from '../interfaces/download-client.interface';
+import { CLIENT_PROTOCOL_MAP, DownloadClientType, isCloudClient } from '../interfaces/download-client.interface';
 import { evaluateSeeding, type SeedingRequirement } from '../utils/seeding-policy';
 import {
   clearlyPartial,
@@ -163,13 +163,13 @@ export async function cleanUpRequestDownload(
     const ownership = resolveOwnership(downloadHistory, downloadInfo.addedAt);
     if (!ownership.owned) {
       await keepNotOwned(downloadHistory, ownership, client.clientType, counts);
-    } else if (seeding.unlimited) {
+    } else if (seeding.unlimited && !isCloudClient(clientType)) {
       // Unlimited seeding - keep in client, stop monitoring
       logger.info(
         `Keeping download ${downloadInfo.name} for unlimited seeding (indexer: ${downloadHistory.indexerName})`
       );
       counts.torrentsKeptUnlimited++;
-    } else if (!isCompleted || seeding.met) {
+    } else if (!isCompleted || seeding.met || isCloudClient(clientType)) {
       // Incomplete, or done seeding: remove it, unless another request keeps it (same rule as the
       // seeding cleanup). For holds, only a clearly partial torrent counts as partial (a recheck does not)
       const finishedInfo = clearlyPartial(downloadInfo, downloadHistory.downloadStatus) ? null : downloadInfo;

@@ -13,7 +13,7 @@ import type { SourceAuth } from '@/lib/integrations/download-source';
 // =========================================================================
 
 /** Supported download client types — single source of truth */
-export const SUPPORTED_CLIENT_TYPES = ['qbittorrent', 'sabnzbd', 'nzbget', 'transmission', 'deluge'] as const;
+export const SUPPORTED_CLIENT_TYPES = ['qbittorrent', 'sabnzbd', 'nzbget', 'transmission', 'deluge', 'premiumize'] as const;
 
 /** Identifies the specific download client software */
 export type DownloadClientType = (typeof SUPPORTED_CLIENT_TYPES)[number];
@@ -25,7 +25,18 @@ export const CLIENT_DISPLAY_NAMES: Record<DownloadClientType, string> = {
   nzbget: 'NZBGet',
   transmission: 'Transmission',
   deluge: 'Deluge',
+  premiumize: 'Premiumize',
 };
+
+/**
+ * Cloud (debrid) clients: no local daemon and nothing seeds. They download into the cloud and
+ * RMAB copies the finished files into its download folder. Seeding rules don't apply to them.
+ */
+export const CLOUD_CLIENT_TYPES: ReadonlySet<string> = new Set(['premiumize']);
+
+export function isCloudClient(type: string | null | undefined): boolean {
+  return !!type && CLOUD_CLIENT_TYPES.has(type);
+}
 
 /** Get display name for a client type, falling back to the raw type */
 export function getClientDisplayName(type: string): string {
@@ -42,6 +53,7 @@ export const CLIENT_PROTOCOL_MAP: Record<DownloadClientType, ProtocolType> = {
   nzbget: 'usenet',
   transmission: 'torrent',
   deluge: 'torrent',
+  premiumize: 'torrent',
 };
 
 /** Unified download status across all clients */
@@ -209,6 +221,8 @@ export interface ConnectionTestResult {
   success: boolean;
   message?: string;
   version?: string;
+  /** Extra facts shown after a successful test (e.g. a debrid account's plan and quota) */
+  detail?: string;
 }
 
 // =========================================================================

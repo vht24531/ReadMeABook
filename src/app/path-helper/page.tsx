@@ -45,6 +45,8 @@ const STEPS: { key: Step; title: string }[] = [
   { key: 'results', title: 'Results' },
 ];
 
+// Premiumize is left out on purpose: RMAB itself writes its files into download_dir, so there is no
+// second container whose paths could differ
 const ALL_CLIENTS: DownloadClientType[] = ['qbittorrent', 'transmission', 'deluge', 'sabnzbd', 'nzbget'];
 
 const DEFAULT_SAVE_PATHS: Record<DownloadClientType, string> = {
@@ -53,6 +55,7 @@ const DEFAULT_SAVE_PATHS: Record<DownloadClientType, string> = {
   deluge: '/downloads',
   sabnzbd: '/downloads/complete',
   nzbget: '/downloads/completed',
+  premiumize: '/downloads',
 };
 
 // =========================================================================

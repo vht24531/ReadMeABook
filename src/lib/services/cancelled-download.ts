@@ -14,6 +14,7 @@ import { RMABLogger } from '../utils/logger';
 import {
   CLIENT_PROTOCOL_MAP,
   getClientDisplayName,
+  isCloudClient,
   type DownloadClientType,
   type DownloadInfo,
 } from '../interfaces/download-client.interface';
@@ -190,7 +191,7 @@ async function decide(
     lookupIndexer?.({ indexerId: ref.indexerId, indexerName: ref.indexerName ?? '', protocol })?.config;
 
   // Finished under an unlimited rule, already recorded: no client call (a later config change is picked up)
-  if (row.downloadStatus === 'completed' && lookupIndexer && evaluateSeeding(configFor(row), {}).unlimited) {
+  if (row.downloadStatus === 'completed' && lookupIndexer && !isCloudClient(clientType) && evaluateSeeding(configFor(row), {}).unlimited) {
     return result('kept_unlimited', 'finished, unlimited seeding', { clientName });
   }
 
@@ -276,6 +277,7 @@ async function decide(
   };
 
   if (!finished) return remove('partial download');
+  if (isCloudClient(clientType)) return remove('cloud download, nothing seeds');
 
   if (!lookupIndexer) {
     // Same as the seeding cleanup: no readable indexer settings, change nothing

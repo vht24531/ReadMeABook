@@ -14,6 +14,7 @@ import { MASKED_PASSWORD, resolveSecretForUrl } from '@/lib/utils/saved-credenti
 import { savedClientCredential } from '@/lib/services/saved-credentials.service';
 import { readJsonBody } from '@/lib/utils/request-body';
 import { CategoryChoiceError, resolveCategoryChoice } from '@/lib/utils/download-category';
+import { normalizePremiumizeSettings } from '@/lib/integrations/premiumize/settings';
 
 const logger = RMABLogger.create('API.Admin.Settings.DownloadClients.ID');
 
@@ -45,6 +46,7 @@ export async function PUT(
           category,
           customPath,
           postImportCategory,
+          premiumize,
         } = body;
 
         const config = await getConfigService();
@@ -98,6 +100,9 @@ export async function PUT(
           category: category !== undefined ? category : existingClient.category,
           customPath: customPath !== undefined ? (customPath || undefined) : existingClient.customPath,
           postImportCategory: postImportCategory !== undefined ? (postImportCategory || undefined) : existingClient.postImportCategory,
+          ...(existingClient.type === 'premiumize'
+            ? { premiumize: normalizePremiumizeSettings(premiumize !== undefined ? premiumize : existingClient.premiumize) }
+            : {}),
         };
 
         // Validate path mapping if enabled

@@ -17,6 +17,7 @@ Users can configure one torrent client (qBittorrent or Transmission) and one use
 | Transmission | torrent | HTTP Basic Auth + CSRF (`X-Transmission-Session-Id`) | Labels |
 | SABnzbd | usenet | API key | Categories |
 | NZBGet | usenet | HTTP Basic Auth (JSON-RPC) | Config-based categories |
+| Premiumize | torrent (cloud) | API key (Bearer) | Cloud folder per category; no seeding. See [premiumize.md](../integrations/premiumize.md) |
 
 ### Protocol Map
 **File:** `src/lib/interfaces/download-client.interface.ts`

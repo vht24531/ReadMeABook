@@ -216,6 +216,8 @@ Evaluates and scores torrents to automatically select best audiobook download.
    - Final score ≥ 50 (not disqualified by negative bonuses)
 6. Sort by final score (descending), then publish date (descending)
 
+**Premiumize cache bonus (fork):** when Premiumize is the torrent client, the top N torrents (after ranking, before the threshold filter) are cache-checked; a cached one gets a `custom` modifier `Cached on Premiumize (+N%)` (default 50% of base score) and the list is re-sorted. `cachedOnly` drops uncached torrents from automatic search. See [premiumize.md](../integrations/premiumize.md#cache-aware-ranking-cache-rankingts-search-hookts)
+
 ## Tiebreaker Sorting
 
 When multiple torrents have identical final scores:

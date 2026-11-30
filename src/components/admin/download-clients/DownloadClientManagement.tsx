@@ -350,6 +350,37 @@ export function DownloadClientManagement({
             )}
           </div>
 
+          {/* Premiumize Card (cloud torrent client) */}
+          <div className={`bg-white dark:bg-gray-800 rounded-lg shadow-md border border-gray-200 dark:border-gray-700 p-6${hasTorrentClient ? ' opacity-50' : ''}`}>
+            <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1 mb-3">
+              <div className="flex-1">
+                <h4 className="text-base font-semibold text-gray-900 dark:text-gray-100 mb-1">
+                  Premiumize
+                </h4>
+                <p className="text-sm text-gray-600 dark:text-gray-400">
+                  Cloud torrents, cached releases first
+                </p>
+              </div>
+              <span className="inline-block text-xs px-2 py-1 rounded bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 font-medium">
+                Torrent · Cloud
+              </span>
+            </div>
+            {hasTorrentClient ? (
+              <div className="text-sm text-gray-500 dark:text-gray-400">
+                Protocol already configured
+              </div>
+            ) : (
+              <Button
+                onClick={() => handleAddClient('premiumize')}
+                variant="primary"
+                size="sm"
+                disabled={loading}
+              >
+                Add Premiumize
+              </Button>
+            )}
+          </div>
+
           {/* SABnzbd Card */}
           <div className={`bg-white dark:bg-gray-800 rounded-lg shadow-md border border-gray-200 dark:border-gray-700 p-6${hasUsenetClient ? ' opacity-50' : ''}`}>
             <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1 mb-3">

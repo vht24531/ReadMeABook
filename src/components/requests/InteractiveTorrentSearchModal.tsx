@@ -29,6 +29,7 @@ import { Audiobook } from '@/lib/hooks/useAudiobooks';
 import { fetchWithAuth } from '@/lib/utils/api';
 import { normalizeReleaseKey } from '@/lib/utils/release-key';
 import { SearchFailureNotice } from './SearchFailureNotice';
+import { PremiumizeCacheBadge } from './PremiumizeCacheBadge';
 
 interface BlockedReleaseLookup {
   /** normalized release key → reason text */
@@ -787,6 +788,7 @@ function ResultRow({
                   <span className="text-emerald-600 dark:text-emerald-400">{result.seeders ?? 0}</span>
                 </span>
               )}
+              {!isUsenet && <PremiumizeCacheBadge state={result.premiumizeCache} />}
             </>
           )}
 

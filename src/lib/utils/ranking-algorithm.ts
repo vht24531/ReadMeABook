@@ -32,6 +32,7 @@ export interface TorrentResult {
   hasChapters?: boolean;
   flags?: string[];     // Indexer flags like "Freeleech", "Internal", etc.
   protocol?: string;    // 'torrent' or 'usenet' - from Prowlarr API
+  premiumizeCache?: 'cached' | 'uncached' | 'unknown';  // Set only when Premiumize is the torrent client
 }
 
 export interface AudiobookRequest {
