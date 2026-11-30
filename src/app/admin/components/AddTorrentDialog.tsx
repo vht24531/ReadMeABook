@@ -10,7 +10,7 @@ import { mutate } from 'swr';
 import { Modal } from '@/components/ui/Modal';
 import { useToast } from '@/components/ui/Toast';
 import { fetchWithAuth } from '@/lib/utils/api';
-import { CLIENT_PROTOCOL_MAP, type DownloadClientType } from '@/lib/interfaces/download-client.interface';
+import { CLIENT_PROTOCOL_MAP, isCloudClient, type DownloadClientType } from '@/lib/interfaces/download-client.interface';
 import { MAX_UPLOADED_TORRENT_BYTES, NO_TORRENT_CLIENT_MESSAGE } from '@/lib/constants/manual-torrent';
 
 interface AddTorrentDialogProps {
@@ -37,13 +37,14 @@ async function fileToBase64(file: File): Promise<string> {
   return btoa(binary);
 }
 
-/** True when at least one enabled torrent client is configured; null when the list can't be read */
-async function hasTorrentClient(): Promise<boolean | null> {
+/** The enabled torrent client's type, false when there is none, null when the list can't be read */
+async function torrentClientType(): Promise<DownloadClientType | false | null> {
   try {
     const response = await fetchWithAuth('/api/admin/settings/download-clients');
     if (!response.ok) return null;
     const { clients } = (await response.json()) as { clients?: { type: DownloadClientType; enabled: boolean }[] };
-    return (clients ?? []).some((client) => client.enabled && CLIENT_PROTOCOL_MAP[client.type] === 'torrent');
+    const client = (clients ?? []).find((c) => c.enabled && CLIENT_PROTOCOL_MAP[c.type] === 'torrent');
+    return client ? client.type : false;
   } catch {
     return null;
   }
@@ -56,6 +57,7 @@ export function AddTorrentDialog({ isOpen, onClose, requestId, bookTitle }: AddT
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [noTorrentClient, setNoTorrentClient] = useState(false);
+  const [cloudClient, setCloudClient] = useState(false);
   const magnetRef = useRef<HTMLInputElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const chooseRef = useRef<HTMLButtonElement>(null);
@@ -67,8 +69,10 @@ export function AddTorrentDialog({ isOpen, onClose, requestId, bookTitle }: AddT
     if (!isOpen) return;
     let active = true;
     magnetRef.current?.focus();
-    hasTorrentClient().then((found) => {
-      if (active) setNoTorrentClient(found === false);
+    torrentClientType().then((found) => {
+      if (!active) return;
+      setNoTorrentClient(found === false);
+      setCloudClient(isCloudClient(found || null));
     });
     return () => {
       active = false;
@@ -214,7 +218,9 @@ export function AddTorrentDialog({ isOpen, onClose, requestId, bookTitle }: AddT
         {error && <p role="alert" className="text-sm text-red-600 dark:text-red-400 break-words">{error}</p>}
 
         <p className="text-xs text-gray-500 dark:text-gray-400">
-          Once it finishes, a torrent added here seeds until you remove it in your client.
+          {cloudClient
+            ? 'It goes to Premiumize; one that isn\'t cached there downloads in the cloud first. After import RMAB removes it like any other download.'
+            : 'Once it finishes, a torrent added here seeds until you remove it in your client.'}
         </p>
 
         <div className="flex items-center justify-end gap-2 pt-2 border-t border-gray-200 dark:border-gray-700">

@@ -147,6 +147,16 @@ describe('AddTorrentDialog', () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
+  it('with Premiumize it explains the cloud instead of promising seeding', async () => {
+    fetchMock.mockImplementation(async () => json(200, { clients: [{ type: 'premiumize', enabled: true }] }));
+    renderDialog();
+    expect(await screen.findByText(/It goes to Premiumize/)).toBeInTheDocument();
+    expect(screen.queryByText(/seeds until you remove it/)).not.toBeInTheDocument();
+    expect(addButton()).toBeDisabled();
+    fireEvent.change(magnetField(), { target: { value: 'magnet:?xt=urn:btih:abc' } });
+    expect(addButton()).toBeEnabled();
+  });
+
   it('on an install with no torrent client it says so when it opens and offers nothing to send', async () => {
     fetchMock.mockImplementation(async () => json(200, { clients: [{ type: 'sabnzbd', enabled: true }, { type: 'qbittorrent', enabled: false }] }));
     renderDialog();
