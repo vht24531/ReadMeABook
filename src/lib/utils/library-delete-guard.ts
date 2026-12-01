@@ -49,6 +49,8 @@ export interface SafeLibraryDelete {
   /** False when nothing exists at filePath (already gone): there is nothing to remove. */
   exists: boolean;
   roots: GuardRoots;
+  /** The library folder holding the book: media_dir, or an extra library's folder (multi-library). */
+  libraryDir: string;
 }
 
 const ROW_BATCH = 50;
@@ -140,6 +142,11 @@ function checkLocation(
   }
 }
 
+/** media_dir first, then every extra library folder (multi-library) */
+function libraryFolders(roots: GuardRoots): string[] {
+  return [roots.mediaDir, ...(roots.extraMediaDirs ?? [])];
+}
+
 /**
  * True when the stored folder no longer exists AND lies outside the current
  * media_dir: a stale record (e.g. the library moved), not something to delete
@@ -154,9 +161,10 @@ export async function isStaleStoredFolder(filePath: string | null): Promise<bool
   );
   if (!missing) return false;
   try {
-    const media = await canonicalize((await collectGuardRoots()).mediaDir);
+    const roots = await collectGuardRoots();
+    const medias = await Promise.all(libraryFolders(roots).map(canonicalize));
     const c = await canonicalize(filePath);
-    return !isSameEntry(c, media) && !isStrictlyInside(c, media);
+    return medias.every((media) => !isSameEntry(c, media) && !isStrictlyInside(c, media));
   } catch {
     return false;
   }
@@ -180,10 +188,22 @@ export async function assertSafeLibraryDelete(
   } catch (error) {
     throw new UnsafeDeleteError(filePath, error instanceof Error ? error.message : String(error));
   }
-  const media = await canonicalize(roots.mediaDir);
-  const otherRoots = await Promise.all(
-    [...roots.downloadRoots, ...(roots.otherRoots ?? [])].filter(Boolean).map(canonicalize)
-  );
+  // Multi-library: the book's own library folder bounds it; the other library folders are roots
+  const target0 = await canonicalize(filePath);
+  const folders = libraryFolders(roots);
+  const canonicalFolders = await Promise.all(folders.map(canonicalize));
+  // The deepest library folder holding the book (an extra library may sit inside media_dir)
+  let home = -1;
+  canonicalFolders.forEach((m, i) => {
+    if ((isSameEntry(target0, m) || isStrictlyInside(target0, m)) && (home < 0 || m.path.length > canonicalFolders[home].path.length)) home = i;
+  });
+  const mediaIndex = home >= 0 ? home : 0;
+  const media = canonicalFolders[mediaIndex];
+  const mediaDir = folders[mediaIndex];
+  const otherRoots = [
+    ...canonicalFolders.filter((_, i) => i !== mediaIndex),
+    ...(await Promise.all([...roots.downloadRoots, ...(roots.otherRoots ?? [])].filter(Boolean).map(canonicalize))),
+  ];
   const otherBooks = await otherBookFolders(book.id);
   const others = otherBooks.folders;
 
@@ -197,9 +217,9 @@ export async function assertSafeLibraryDelete(
   checkLocation(filePath, target, media, otherRoots, others, '');
   if (!entry) {
     // Already gone only if the library looks mounted; otherwise nothing is touched
-    const unmounted = await unmountedLibraryReason(roots.mediaDir, otherBooks);
+    const unmounted = await unmountedLibraryReason(mediaDir, otherBooks);
     if (unmounted) throw new UnsafeDeleteError(filePath, `the folder is missing and ${unmounted}`);
-    return { deletePath: target.path, canonicalPath: target.path, exists: false, roots };
+    return { deletePath: target.path, canonicalPath: target.path, exists: false, roots, libraryDir: mediaDir };
   }
 
   let deletePath = target.path;
@@ -216,5 +236,5 @@ export async function assertSafeLibraryDelete(
     const blocker = await folderEvidenceBlocker(target.path, book.filesHash);
     if (blocker) throw new UnsafeDeleteError(filePath, blocker);
   }
-  return { deletePath, canonicalPath: target.path, exists: true, roots };
+  return { deletePath, canonicalPath: target.path, exists: true, roots, libraryDir: mediaDir };
 }

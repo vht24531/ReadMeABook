@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/Button';
 import { Settings, ABSLibrary } from '../../lib/types';
 import { AUDIBLE_REGIONS } from '@/lib/types/audible';
 import { AudibleLanguageFilterOption } from './AudibleLanguageFilterOption';
+import { ExtraLibrariesSection } from './ExtraLibrariesSection';
 import { RequesterTagOption } from './RequesterTagOption';
 import { ExplicitMarkOption } from './ExplicitMarkOption';
 
@@ -202,6 +203,8 @@ export function AudiobookshelfSection({
           </div>
         )}
       </div>
+
+      {settings.audiobookshelf.libraryId && <ExtraLibrariesSection primaryLibraryId={settings.audiobookshelf.libraryId} />}
 
       <RequesterTagOption settings={settings} onChange={onChange} />
 

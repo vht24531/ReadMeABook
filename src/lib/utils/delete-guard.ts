@@ -19,6 +19,8 @@ export interface DeleteGuardContext {
   targetPath?: string;
   /** Media library root. */
   mediaDir: string;
+  /** Extra library folders (multi-library): protected exactly like mediaDir. */
+  extraMediaDirs?: string[];
   /** Download roots: download_dir, per-client download_dir/customPath, per-client mapped localPath. */
   downloadRoots: string[];
   /** Other protected roots (e.g. /bookdrop). */
@@ -154,7 +156,7 @@ export async function assertSafeToDelete(candidate: string, ctx: DeleteGuardCont
   }
 
   const target = ctx.targetPath ? await canonicalize(ctx.targetPath) : undefined;
-  const media = await canonicalize(ctx.mediaDir);
+  const medias = await Promise.all([ctx.mediaDir, ...(ctx.extraMediaDirs ?? [])].filter(Boolean).map(canonicalize));
   const downloads = await Promise.all(ctx.downloadRoots.filter(Boolean).map(canonicalize));
   const others = await Promise.all((ctx.otherRoots || []).filter(Boolean).map(canonicalize));
 
@@ -169,18 +171,20 @@ export async function assertSafeToDelete(candidate: string, ctx: DeleteGuardCont
     }
 
     // Rule b: configured roots
-    for (const root of [media, ...downloads, ...others]) {
+    for (const root of [...medias, ...downloads, ...others]) {
       if (isSameEntry(c, root)) throw refuse(`it is a configured root (${root.path})`);
       if (isStrictlyInside(root, c)) throw refuse(`it contains a configured root (${root.path})`);
     }
 
-    // Rule c: media library
-    if (isStrictlyInside(c, media) && !ctx.allowMediaSources) {
-      const insideNestedDownloadRoot = downloads.some(
-        (d) => isStrictlyInside(d, media) && isStrictlyInside(c, d)
-      );
-      if (!insideNestedDownloadRoot) {
-        throw refuse('it is inside the media library');
+    // Rule c: media library (every library folder)
+    for (const media of medias) {
+      if (isStrictlyInside(c, media) && !ctx.allowMediaSources) {
+        const insideNestedDownloadRoot = downloads.some(
+          (d) => isStrictlyInside(d, media) && isStrictlyInside(c, d)
+        );
+        if (!insideNestedDownloadRoot) {
+          throw refuse('it is inside the media library');
+        }
       }
     }
   };

@@ -82,7 +82,7 @@ export async function removeAudiobookFolder(book: DeleteBook): Promise<LibraryFi
 
   if (!safe.exists) {
     logger.info(`Media directory not found: ${book.filePath}`);
-    return { kind: 'gone', folder: safe.canonicalPath, mediaDir: safe.roots.mediaDir };
+    return { kind: 'gone', folder: safe.canonicalPath, mediaDir: safe.libraryDir };
   }
 
   if (safe.deletePath !== safe.canonicalPath) {
@@ -97,7 +97,7 @@ export async function removeAudiobookFolder(book: DeleteBook): Promise<LibraryFi
     }
     logger.info(`Deleted the link to the media directory: ${safe.deletePath}`);
     await sweepParents(safe.deletePath, safe.roots);
-    return { kind: 'removed', folder: safe.canonicalPath, mediaDir: safe.roots.mediaDir };
+    return { kind: 'removed', folder: safe.canonicalPath, mediaDir: safe.libraryDir };
   }
 
   const result = await removeBookFolderFiles(safe.canonicalPath, book.filesHash, await activeRecordedEntries());
@@ -108,7 +108,7 @@ export async function removeAudiobookFolder(book: DeleteBook): Promise<LibraryFi
   if (result.folderRemoved) {
     logger.info(`Deleted media directory: ${safe.canonicalPath} (${result.removed} file(s))`);
     await sweepParents(safe.canonicalPath, safe.roots);
-    return { kind: 'removed', folder: safe.canonicalPath, mediaDir: safe.roots.mediaDir };
+    return { kind: 'removed', folder: safe.canonicalPath, mediaDir: safe.libraryDir };
   }
   if (result.folderError) {
     logger.warn(`Removed ${result.removed} file(s) from ${safe.canonicalPath} for "${book.title}"; the emptied folder ${result.folderError}`);
@@ -121,7 +121,7 @@ export async function removeAudiobookFolder(book: DeleteBook): Promise<LibraryFi
   return {
     kind: 'removed',
     folder: safe.canonicalPath,
-    mediaDir: safe.roots.mediaDir,
+    mediaDir: safe.libraryDir,
     kept: result.kept,
     ...(result.folderError && { folderError: result.folderError }),
   };

@@ -56,6 +56,7 @@ export const API_TOKEN_ALLOWED_ENDPOINTS: readonly AllowedEndpoint[] = [
   { method: 'GET', path: '/api/audiobooks/search' },
   { method: 'GET', path: '/api/requests' },
   { method: 'POST', path: '/api/requests' },
+  { method: 'GET', path: '/api/libraries' },
   { method: 'GET', path: '/api/requests/:id' },
   { method: 'POST', path: '/api/requests/:id/cancel' },
   { method: 'GET', path: '/api/admin/metrics' },
@@ -97,9 +98,17 @@ export const API_TOKEN_ENDPOINT_DOCS: readonly EndpointDoc[] = [
     path: '/api/requests',
     title: 'Create request',
     description:
-      'Create a new audiobook request on behalf of the token owner. Body: `{ "audiobook": { "asin", "title", "author", "narrator?", "description?", "coverArtUrl?" } }`. Follows the user\'s normal auto-approve rules; returns named error codes (`already_available`, `being_processed`, `duplicate`, `ignored`, `user_not_found`) on rejection.',
+      'Create a new audiobook request on behalf of the token owner. Body: `{ "audiobook": { "asin", "title", "author", "narrator?", "description?", "coverArtUrl?" }, "targetLibraryId?" }`; `targetLibraryId` is an id from `GET /api/libraries` (omitted or empty = the main library). Follows the user\'s normal auto-approve rules; returns named error codes (`already_available`, `being_processed`, `duplicate`, `ignored`, `user_not_found`) on rejection.',
     requiresAdmin: false,
     isWrite: true,
+  },
+  {
+    method: 'GET',
+    path: '/api/libraries',
+    title: 'List target libraries',
+    description:
+      'Multi-library (fork): the Audiobookshelf libraries a request can go to, as `{ libraries: [{ id, name, primary }] }`. The main library has id `\'\'`. Pass an `id` as `targetLibraryId` when creating a request.',
+    requiresAdmin: false,
   },
   {
     method: 'GET',

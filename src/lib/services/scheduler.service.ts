@@ -573,6 +573,16 @@ export class SchedulerService {
       libraryId = job.payload?.libraryId || plexConfig.plex_audiobook_library_id;
     }
 
+    // Multi-library: a scan without an explicit library covers every configured library
+    if (!job.payload?.libraryId && backendMode === 'audiobookshelf') {
+      const { getTargetLibraries } = await import('./library/target-libraries');
+      const extras = (await getTargetLibraries()).filter((lib) => !lib.primary && lib.id);
+      for (const extra of extras) {
+        logger.info(`Triggering audiobookshelf library scan for extra library: ${extra.name} (${extra.id})`);
+        await this.jobQueue.addPlexScanJob(extra.id, job.payload?.partial, job.payload?.path);
+      }
+    }
+
     logger.info(`Triggering ${backendMode} library scan for library: ${libraryId}`);
 
     return await this.jobQueue.addPlexScanJob(

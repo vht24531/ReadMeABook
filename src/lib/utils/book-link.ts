@@ -58,7 +58,7 @@ async function withBookLock<T>(dir: string, fn: () => Promise<T>): Promise<T> {
   }
 }
 
-interface Roots { media: CanonicalPath; allowed: CanonicalPath[] }
+interface Roots { medias: CanonicalPath[]; allowed: CanonicalPath[] }
 
 /** One file: its identity when it may be linked (the file stays pinned in `pins`), else the refusal code. */
 async function vet(
@@ -78,7 +78,7 @@ async function vet(
     const inside = (root: CanonicalPath) => isSameEntry(dir, root) || isStrictlyInside(dir, root);
     if (!roots.allowed.some(inside)) return { code: 'OUTSIDE' };
     // Audiobookshelf would index both names of one inode
-    if (inside(roots.media)) return { code: 'IN_LIBRARY' };
+    if (roots.medias.some(inside)) return { code: 'IN_LIBRARY' };
   }
   const pin = await pinFile(source);
   if ('code' in pin) return pin;
@@ -95,13 +95,14 @@ async function precheck(files: BookLinkFile[], targetDir: string, pins: PinnedFi
   try {
     const configured = await collectGuardRoots();
     roots = {
-      media: await canonicalize(configured.mediaDir),
+      medias: await Promise.all([configured.mediaDir, ...(configured.extraMediaDirs ?? [])].map(canonicalize)),
       allowed: await Promise.all([...configured.downloadRoots, ...(configured.otherRoots ?? [])].map(canonicalize)),
     };
   } catch {
     roots = null;
   }
-  const targetInside = roots !== null && isStrictlyInside(await canonicalize(targetDir), roots.media);
+  const canonicalTarget = await canonicalize(targetDir);
+  const targetInside = roots !== null && roots.medias.some((m) => isStrictlyInside(canonicalTarget, m));
   const targetDev = (await fs.stat(targetDir, { bigint: true })).dev;
 
   // Every file is vetted before the first link; the first unsafe one decides the book

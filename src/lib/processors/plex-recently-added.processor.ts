@@ -74,21 +74,58 @@ export async function processPlexRecentlyAddedCheck(payload: PlexRecentlyAddedPa
   const thumbnailCacheService = getThumbnailCacheService();
 
   try {
-    // Get configured library ID
-    const libraryId = backendMode === 'audiobookshelf'
-      ? await configService.get('audiobookshelf.library_id')
-      : await configService.get('plex_audiobook_library_id');
+    // Every configured library (multi-library: primary + extras; Plex: the one library)
+    const { getTargetLibraries } = await import('../services/library/target-libraries');
+    const libraryIds = (await getTargetLibraries()).map((lib) => lib.id).filter(Boolean);
 
+    let newCount = 0;
+    let updatedCount = 0;
+    let matchedDownloads = 0;
+    for (const libraryId of libraryIds) {
+      const counts = await checkLibrary(libraryId, backendMode, libraryService, thumbnailCacheService, logger);
+      newCount += counts.newCount;
+      updatedCount += counts.updatedCount;
+      matchedDownloads += counts.matchedDownloads;
+    }
+
+    if (newCount + updatedCount === 0) {
+      return { success: true, message: 'No recent items', newCount: 0, updatedCount: 0, matchedDownloads };
+    }
+
+    logger.info(`Complete: ${newCount} new, ${updatedCount} updated, ${matchedDownloads} matched requests`);
+
+    return {
+      success: true,
+      message: `Recently added check completed (${backendMode})`,
+      backendMode,
+      newCount,
+      updatedCount,
+      matchedDownloads,
+    };
+  } catch (error) {
+    logger.error(`Error: ${error instanceof Error ? error.message : 'Unknown error'}`);
+    throw error;
+  }
+}
+
+/** One library's recently added items: rows, covers, request matching (multi-library: called per library) */
+async function checkLibrary(
+  libraryId: string,
+  backendMode: string,
+  libraryService: Awaited<ReturnType<typeof getLibraryService>>,
+  thumbnailCacheService: ReturnType<typeof getThumbnailCacheService>,
+  logger: RMABLogger
+): Promise<{ newCount: number; updatedCount: number; matchedDownloads: number }> {
     // Get cover caching parameters (needed for thumbnail caching)
     const coverCachingParams = await (libraryService as any).getCoverCachingParams();
 
     // Fetch top 10 recently added items using abstraction layer
-    const recentItems = await libraryService.getRecentlyAdded(libraryId!, 10);
+    const recentItems = await libraryService.getRecentlyAdded(libraryId, 10);
 
-    logger.info(`Found ${recentItems.length} recently added items`);
+    logger.info(`Found ${recentItems.length} recently added items in library ${libraryId}`);
 
     if (recentItems.length === 0) {
-      return { success: true, message: 'No recent items', newCount: 0, updatedCount: 0, matchedDownloads: 0 };
+      return { newCount: 0, updatedCount: 0, matchedDownloads: 0 };
     }
 
     // Check for new items not in database
@@ -113,7 +150,7 @@ export async function processPlexRecentlyAddedCheck(payload: PlexRecentlyAddedPa
           asin: item.asin,  // Store ASIN from library backend
           isbn: item.isbn,  // Store ISBN from library backend
           thumbUrl: item.coverUrl,
-          plexLibraryId: libraryId!,
+          plexLibraryId: libraryId,
           filePath: item.path, // ABS item folder (request link, #284); Plex: none
           addedAt: item.addedAt,
           lastScannedAt: new Date(),
@@ -182,18 +219,5 @@ export async function processPlexRecentlyAddedCheck(payload: PlexRecentlyAddedPa
     // ABS: delivered requests linked to these items show the item's current ASIN (#325a)
     await followLibraryAsins(backendMode, logger, { itemIds: recentItems.map((i) => i.externalId).filter(Boolean) });
 
-    logger.info(`Complete: ${newCount} new, ${updatedCount} updated, ${matchedDownloads} matched requests`);
-
-    return {
-      success: true,
-      message: `Recently added check completed (${backendMode})`,
-      backendMode,
-      newCount,
-      updatedCount,
-      matchedDownloads,
-    };
-  } catch (error) {
-    logger.error(`Error: ${error instanceof Error ? error.message : 'Unknown error'}`);
-    throw error;
-  }
+    return { newCount, updatedCount, matchedDownloads };
 }

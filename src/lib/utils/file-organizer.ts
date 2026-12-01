@@ -1118,8 +1118,11 @@ export class FileOrganizer {
  * Get FileOrganizer instance configured from database settings
  * Reads media_dir, file_chmod, dir_chmod from database configuration
  */
-export async function getFileOrganizer(): Promise<FileOrganizer> {
-  const mediaDir = await getMediaDir();
+export async function getFileOrganizer(targetLibraryId?: string | null): Promise<FileOrganizer> {
+  // Multi-library: the request's target library decides the root; none/unknown = media_dir
+  const mediaDir = targetLibraryId
+    ? await (await import('../services/library/target-libraries')).mediaDirForLibrary(targetLibraryId)
+    : await getMediaDir();
   const tempDir = process.env.TEMP_DIR || '/tmp/readmeabook';
 
   // Read file/directory permission settings

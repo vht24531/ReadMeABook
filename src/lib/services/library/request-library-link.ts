@@ -124,7 +124,8 @@ export async function createLinkContext(opts: { libraryId: string; listedItems: 
       where: { OR: [{ absItemId: { not: null } }, { filePath: { not: null } }] },
       select: { id: true, absItemId: true, filePath: true },
     }),
-    getMediaDir(),
+    // Multi-library: each library's rows are relative to that library's own folder
+    import('./target-libraries').then((m) => m.mediaDirForLibrary(opts.libraryId)).catch(() => getMediaDir()),
   ]);
   return newLinkContext({
     rows,

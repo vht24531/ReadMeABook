@@ -70,6 +70,7 @@ function expected(c: Case) {
     registrationEnabled: !disabled && c.registration,
     hasLocalUsers: c.localUsers > 0,
     oidcProviderName: c.oidc ? 'Authentik' : null,
+    hasExtraLibraries: false, // multi-library (fork): no extra libraries configured
     ...common,
   };
 }

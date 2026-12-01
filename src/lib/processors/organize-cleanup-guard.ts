@@ -18,11 +18,12 @@ import {
   UnsafeDeleteError,
 } from '../utils/delete-guard';
 import { getMediaDir } from '../utils/media-dir';
+import { EXTRA_LIBRARIES_KEY, parseExtraLibraries } from '../services/library/target-libraries';
 
 const BOOKDROP_PATH = '/bookdrop';
 
 export type GuardRoots = Omit<DeleteGuardContext, 'targetPath' | 'allowMediaSources'> & {
-  /** Roots that may bound the parent sweep: media_dir, download_dir, client custom paths, bookdrop. */
+  /** Roots that may bound the parent sweep: media_dir, extra library folders, download_dir, client custom paths, bookdrop. */
   sweepRoots: string[];
   /** Client mapped local paths (also in downloadRoots); never used to bound the parent sweep. */
   mappedRoots: string[];
@@ -57,8 +58,11 @@ export async function collectGuardRoots(): Promise<GuardRoots> {
   try {
     const downloadDir = (await readConfigStrict('download_dir')) || '/downloads';
     const mediaDir = await getMediaDir();
+    const extraMediaDirs = parseExtraLibraries(await readConfigStrict(EXTRA_LIBRARIES_KEY))
+      .map((lib) => lib.mediaDir)
+      .filter((dir) => path.resolve(dir) !== path.resolve(mediaDir));
     const downloadRoots = new Set<string>([downloadDir]);
-    const sweepRoots = new Set<string>([mediaDir, downloadDir, BOOKDROP_PATH]);
+    const sweepRoots = new Set<string>([mediaDir, ...extraMediaDirs, downloadDir, BOOKDROP_PATH]);
     const mappedRoots = new Set<string>();
 
     const clientsJson = await readConfigStrict('download_clients');
@@ -86,7 +90,7 @@ export async function collectGuardRoots(): Promise<GuardRoots> {
     }
 
     // A filesystem root as any configured root would make every path "inside" it
-    for (const root of [mediaDir, ...downloadRoots]) {
+    for (const root of [mediaDir, ...extraMediaDirs, ...downloadRoots]) {
       if (isFilesystemRoot(root)) {
         throw new Error(`configured root ${root} is a filesystem root`);
       }
@@ -94,6 +98,7 @@ export async function collectGuardRoots(): Promise<GuardRoots> {
 
     return {
       mediaDir,
+      extraMediaDirs,
       downloadRoots: [...downloadRoots],
       otherRoots: [BOOKDROP_PATH],
       sweepRoots: [...sweepRoots],

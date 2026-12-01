@@ -19,11 +19,18 @@ export type ImportedMediaKind = 'audiobook' | 'ebook';
  */
 async function resolveScanLibraryId(
   backendMode: string,
-  kind: ImportedMediaKind
+  kind: ImportedMediaKind,
+  targetLibraryId?: string | null
 ): Promise<string | null> {
   const configService = getConfigService();
   if (backendMode !== 'audiobookshelf') {
     return configService.get('plex_audiobook_library_id');
+  }
+  // Multi-library: an audiobook for an extra library scans that library
+  if (kind === 'audiobook' && targetLibraryId) {
+    const { resolveTargetLibrary } = await import('../services/library/target-libraries');
+    const target = await resolveTargetLibrary(targetLibraryId);
+    if (target.id) return target.id;
   }
   if (kind === 'ebook') {
     const ebookLibraryId = await configService.get('audiobookshelf.ebook_library_id');
@@ -39,7 +46,8 @@ async function resolveScanLibraryId(
  */
 export async function triggerScanAfterImport(
   kind: ImportedMediaKind,
-  logger: RMABLogger
+  logger: RMABLogger,
+  targetLibraryId?: string | null
 ): Promise<void> {
   const configService = getConfigService();
   const backendMode = await configService.getBackendMode();
@@ -53,7 +61,7 @@ export async function triggerScanAfterImport(
   }
 
   try {
-    const libraryId = await resolveScanLibraryId(backendMode, kind);
+    const libraryId = await resolveScanLibraryId(backendMode, kind, targetLibraryId);
     if (!libraryId) {
       logger.warn(`Library ID not configured for ${backendMode}, skipping ${kind} scan`);
       return;

@@ -176,7 +176,7 @@ export function useCreateRequest() {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const createRequest = async (audiobook: Audiobook, options?: { skipAutoSearch?: boolean; explicit?: boolean }) => {
+  const createRequest = async (audiobook: Audiobook, options?: { skipAutoSearch?: boolean; explicit?: boolean; targetLibraryId?: string }) => {
     if (!accessToken) {
       throw new Error('Not authenticated');
     }
@@ -191,7 +191,11 @@ export function useCreateRequest() {
         headers: {
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ audiobook, ...(options?.explicit ? { explicit: true } : {}) }),
+        body: JSON.stringify({
+          audiobook,
+          ...(options?.explicit ? { explicit: true } : {}),
+          ...(options?.targetLibraryId ? { targetLibraryId: options.targetLibraryId } : {}),
+        }),
       });
 
       const data = await response.json();

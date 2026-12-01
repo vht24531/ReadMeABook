@@ -30,6 +30,7 @@ import { ExplicitCheckbox } from '@/components/requests/ExplicitCheckbox';
 import { useExplicitMarkEnabled, useSetExplicit } from '@/lib/hooks/useExplicitMark';
 import { useLibraryEdition } from '@/lib/hooks/useLibraryEdition';
 import { RequestedEditionLine } from '@/components/audiobooks/RequestedEditionLine';
+import { TargetLibraryPicker, useTargetLibraries } from '@/components/audiobooks/TargetLibraryPicker';
 
 interface AudiobookDetailsModalProps {
   asin: string;
@@ -160,6 +161,10 @@ export function AudiobookDetailsModal({
   // Explicit mark (#542): wherever Request shows, Audiobookshelf with the setting on, never on a denied request
   const showExplicit = explicitMarkOn && !!user && status.canRequest && effectiveStatus !== 'denied' && requestType !== 'ebook';
   const sendExplicit = showExplicit && explicit;
+  // Multi-library (fork): where a new request goes; the picker shows only with 2+ libraries
+  const targetLibraries = useTargetLibraries(isOpen && !!user);
+  const [targetLibraryId, setTargetLibraryId] = useState('');
+  const showLibraryPicker = !!user && status.canRequest && effectiveStatus !== 'denied' && requestType !== 'ebook';
 
   // Advance the existing request via select-torrent (instead of creating a new one)
   // only when the viewer owns the request, or is admin, AND the status is one we route on.
@@ -210,7 +215,11 @@ export function AudiobookDetailsModal({
     }
 
     try {
-      await createRequest(audiobook, { explicit: sendExplicit });
+      await createRequest(audiobook, {
+        explicit: sendExplicit,
+        // Multi-library: only sent when the picker shows and an extra library is chosen
+        ...(showLibraryPicker && targetLibraries.length > 1 && targetLibraryId ? { targetLibraryId } : {}),
+      });
       setLocalRequestStatus('pending');
       onStatusChange?.('pending');
       showNotification('Request created!');
@@ -696,6 +705,9 @@ export function AudiobookDetailsModal({
             className="sticky bottom-0 z-20 p-4 bg-white/80 dark:bg-gray-900/80 backdrop-blur-md border-t border-gray-200/50 dark:border-gray-700/50"
             style={{ paddingBottom: 'calc(1rem + env(safe-area-inset-bottom, 0px))' }}
           >
+            {showLibraryPicker && (
+              <TargetLibraryPicker libraries={targetLibraries} value={targetLibraryId} onChange={setTargetLibraryId} className="-mt-2 mb-2" />
+            )}
             {showExplicit && (
               <ExplicitCheckbox checked={explicit} onChange={setExplicit} isAdmin={user?.role === 'admin'} locked={requestExplicit} className="-mt-2 mb-1" />
             )}

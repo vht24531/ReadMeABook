@@ -9,6 +9,7 @@ import { prisma } from '@/lib/db';
 import { z } from 'zod';
 import { errorForLog, zodIssueDetails } from '@/lib/utils/zod-validation';
 import { RMABLogger } from '@/lib/utils/logger';
+import { isValidTargetLibrary } from '@/lib/services/library/target-libraries';
 import { createRequestForUser } from '@/lib/services/request-creator.service';
 import { COMPLETED_STATUSES } from '@/lib/constants/request-statuses';
 import { readJsonBody } from '@/lib/utils/request-body';
@@ -33,6 +34,8 @@ const CreateRequestSchema = z.object({
   }),
   /** Mark the request Explicit (#542): Audiobookshelf mode flags the book when it arrives; ignored while the setting is off */
   explicit: z.boolean().optional(),
+  /** Multi-library (fork): the Audiobookshelf library to deliver to; omitted or '' = the primary library */
+  targetLibraryId: z.string().max(200).optional(),
 });
 
 /**
@@ -52,7 +55,13 @@ export async function POST(request: NextRequest) {
       const bodyResult = await readJsonBody(req);
       if (!bodyResult.ok) return bodyResult.response;
       const body = bodyResult.data;
-      const { audiobook, explicit } = CreateRequestSchema.parse(body);
+      const { audiobook, explicit, targetLibraryId } = CreateRequestSchema.parse(body);
+      if (!(await isValidTargetLibrary(targetLibraryId))) {
+        return NextResponse.json(
+          { error: 'ValidationError', message: 'That library is not one of the configured libraries.' },
+          { status: 400 }
+        );
+      }
 
       const skipAutoSearch = req.nextUrl.searchParams.get('skipAutoSearch') === 'true';
 
@@ -63,7 +72,12 @@ export async function POST(request: NextRequest) {
         narrator: audiobook.narrator,
         description: audiobook.description,
         coverArtUrl: audiobook.coverArtUrl,
-      }, { skipAutoSearch, bypassIgnore: true, explicit: explicit === true && (await isExplicitMarkOn()) });
+      }, {
+        skipAutoSearch,
+        bypassIgnore: true,
+        explicit: explicit === true && (await isExplicitMarkOn()),
+        ...(targetLibraryId !== undefined ? { targetLibraryId } : {}),
+      });
 
       if (!result.success) {
         const statusMap: Record<string, { error: string; status: number }> = {

@@ -204,8 +204,9 @@ export async function processOrganizeFiles(payload: OrganizeFilesPayload): Promi
     const tagDetailsPending = resolveTagDetails(audiobook.description, loadAudibleDetails, metadataTaggingEnabled || library.opf, logger);
     tagDetailsPending.catch(() => undefined);
 
-    // Get file organizer (reads media_dir from database config)
-    const organizer = await getFileOrganizer();
+    // Get file organizer (media_dir, or the request's target library folder)
+    const organizer = await getFileOrganizer(request.targetLibraryId);
+    if (request.targetLibraryId) logger.info(`Target library: ${request.targetLibraryId}`);
 
     // Byte-compare existing library files only when a delete will depend on it
     const compareExisting = await deleteMayFollow(requestId, downloadPath, downloadHistoryId, cleanupSource);
@@ -360,7 +361,7 @@ export async function processOrganizeFiles(payload: OrganizeFilesPayload): Promi
     await createEbookRequestIfEnabled(requestId, audiobook, request.userId, result.targetPath, logger);
 
     // Trigger filesystem scan if enabled (Plex or Audiobookshelf)
-    await triggerScanAfterImport('audiobook', logger);
+    await triggerScanAfterImport('audiobook', logger, request.targetLibraryId);
 
     const configService = getConfigService();
 

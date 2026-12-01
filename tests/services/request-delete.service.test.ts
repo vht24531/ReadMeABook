@@ -61,6 +61,7 @@ describe('deleteRequest', () => {
       canonicalPath: canonical(p),
       exists: true,
       roots: { mediaDir: '/media', downloadRoots: [], sweepRoots: [], mappedRoots: [] },
+      libraryDir: '/media',
     }));
     folderMock.removeBookFolderFiles.mockResolvedValue({ kind: 'removed', folderRemoved: true, removed: 1, kept: [] });
   });
@@ -289,6 +290,7 @@ describe('deleteRequest', () => {
       canonicalPath: canonical(p),
       exists: false,
       roots: { mediaDir: '/media', downloadRoots: [], sweepRoots: [], mappedRoots: [] },
+      libraryDir: '/media',
     }));
     fsMock.rm.mockResolvedValue(undefined);
     prismaMock.request.update.mockResolvedValue({});

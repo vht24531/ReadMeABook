@@ -13,6 +13,7 @@ import { prisma } from '@/lib/db';
 import { IMPORT_BLOCKING_STATUSES } from '@/lib/constants/request-statuses';
 import { getAudibleService } from '@/lib/integrations/audible.service';
 import { getMediaDir } from '@/lib/utils/media-dir';
+import { EXTRA_LIBRARIES_KEY, parseExtraLibraries } from '@/lib/services/library/target-libraries';
 
 export interface ImportBlock {
   inLibrary: boolean;
@@ -163,12 +164,15 @@ function isUnder(p: string, root: string): boolean {
   return p === root || p.startsWith(`${root}/`);
 }
 
-/** The media folder (getMediaDir) and the other roots (download_dir, /bookdrop when mounted). */
+/** The media folders (media_dir + extra library folders) and the other roots (download_dir, /bookdrop when mounted). */
 export async function loadImportRoots(): Promise<ImportRoots> {
-  const [downloadDir, mediaDir] = await Promise.all([
+  const [downloadDir, mediaDir, extras] = await Promise.all([
     prisma.configuration.findUnique({ where: { key: 'download_dir' } }),
     getMediaDir(),
+    prisma.configuration.findUnique({ where: { key: EXTRA_LIBRARIES_KEY } }).catch(() => null),
   ]);
+  // Multi-library: every extra library folder counts as a media folder too
+  const mediaDirs = [mediaDir, ...parseExtraLibraries(extras?.value).map((lib) => lib.mediaDir)];
   const others: string[] = [];
   if (downloadDir?.value) others.push(await realPath(downloadDir.value));
   try {
@@ -176,7 +180,7 @@ export async function loadImportRoots(): Promise<ImportRoots> {
   } catch {
     /* not mounted */
   }
-  return { media: [await realPath(mediaDir)], others };
+  return { media: await Promise.all(mediaDirs.map(realPath)), others };
 }
 
 /** The deepest root holding the path decides; media wins a tie (download_dir equal to media_dir). */

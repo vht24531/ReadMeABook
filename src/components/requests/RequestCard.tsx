@@ -19,6 +19,7 @@ import { cancelConfirmText } from '@/lib/utils/cancel-confirm-text';
 import { useAuth } from '@/contexts/AuthContext';
 import { useExplicitMarkEnabled } from '@/lib/hooks/useExplicitMark';
 import { RequestExplicitControl } from './ExplicitCheckbox';
+import { useTargetLibraries } from '@/components/audiobooks/TargetLibraryPicker';
 
 interface RequestCardProps {
   request: {
@@ -35,6 +36,7 @@ interface RequestCardProps {
     downloadAvailable?: boolean;
     releaseDate?: string | Date | null;
     explicit?: boolean; // #542
+    targetLibraryId?: string | null; // multi-library (fork); null = main library
     audiobook: {
       id: string;
       audibleAsin?: string;
@@ -58,6 +60,11 @@ export function RequestCard({ request, showActions = true, onChanged }: RequestC
   const [showDetailsModal, setShowDetailsModal] = React.useState(false);
   const [coverError, setCoverError] = React.useState(false);
   const [confirmCancelOpen, setConfirmCancelOpen] = React.useState(false);
+  // Multi-library (fork): name the library a request goes to, only when there are several
+  const targetLibraries = useTargetLibraries();
+  const targetLibraryName = targetLibraries.length > 1 && request.type !== 'ebook'
+    ? (targetLibraries.find((lib) => lib.id === (request.targetLibraryId ?? ''))?.name ?? null)
+    : null;
 
   const isAwaitingApproval = request.status === 'awaiting_approval';
 
@@ -272,6 +279,9 @@ export function RequestCard({ request, showActions = true, onChanged }: RequestC
               {request.completedAt
                 ? `Completed ${formatDate(request.completedAt)}`
                 : `Requested ${formatDate(request.createdAt)}`}
+              {targetLibraryName && (
+                <span data-testid="request-target-library"> · {targetLibraryName}</span>
+              )}
             </div>
 
             {/* Action Buttons */}
