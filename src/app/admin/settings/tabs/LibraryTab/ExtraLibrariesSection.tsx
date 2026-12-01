@@ -51,7 +51,12 @@ export function ExtraLibrariesSection({ primaryLibraryId }: Props) {
     }
   }, []);
 
-  useEffect(() => { void load(); }, [load]);
+  // Load once on mount; the state updates happen after the awaits, not synchronously in the effect
+  useEffect(() => {
+    let active = true;
+    void Promise.resolve().then(() => { if (active) void load(); });
+    return () => { active = false; };
+  }, [load]);
 
   const update = (i: number, patch: Partial<Extra>) => {
     setResult(null);
