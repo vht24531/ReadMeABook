@@ -38,17 +38,19 @@ function clock(t: number): string {
   return `${Math.floor(s / 3600)}:${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
 }
 
-export function ChapterStatus({ requestId, job, isAdmin, canGenerate, onChanged }: {
+export function ChapterStatus({ requestId, job, isAdmin, canGenerate, canRegenerate = true, onChanged }: {
   requestId: string;
   job: ChapterJobView | null | undefined;
   isAdmin: boolean;
   canGenerate: boolean;
+  /** False when RMAB has no copy of the files (uploaded to Audiobookshelf): only Apply stays */
+  canRegenerate?: boolean;
   onChanged?: () => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
-  if (!job && !(isAdmin && canGenerate)) return null;
+  if (!job && !(isAdmin && canGenerate && canRegenerate)) return null;
 
   const act = async (action: 'generate' | 'apply') => {
     setBusy(true);
@@ -102,9 +104,11 @@ export function ChapterStatus({ requestId, job, isAdmin, canGenerate, onChanged 
             {job?.state === 'review' && job.chapters?.length ? (
               <button type="button" disabled={busy} className="underline text-amber-700 dark:text-amber-300" onClick={() => void act('apply')}>Apply</button>
             ) : null}
-            <button type="button" disabled={busy} className="underline text-gray-600 dark:text-gray-300" onClick={() => void act('generate')}>
-              {job ? 'Regenerate' : 'Generate chapters'}
-            </button>
+            {canRegenerate && (
+              <button type="button" disabled={busy} className="underline text-gray-600 dark:text-gray-300" onClick={() => void act('generate')}>
+                {job ? 'Regenerate' : 'Generate chapters'}
+              </button>
+            )}
           </>
         )}
       </div>

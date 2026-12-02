@@ -20,7 +20,7 @@ type Params = { params: Promise<{ id: string }> };
 async function loadRequest(id: string) {
   return prisma.request.findFirst({
     where: { id, deletedAt: null },
-    select: { id: true, type: true, status: true, chapterJob: true, audiobook: { select: { filePath: true } } },
+    select: { id: true, type: true, status: true, chapterJob: true, audiobook: { select: { filePath: true, absUpload: true } } },
   });
 }
 
@@ -39,12 +39,17 @@ export async function POST(request: NextRequest, { params }: Params) {
     return requireAdmin(req, async () => {
       const found = await loadRequest((await params).id);
       if (!found) return NextResponse.json({ error: 'Request not found' }, { status: 404 });
-      if (found.type === 'ebook' || !found.audiobook?.filePath || !['downloaded', 'available'].includes(found.status)) {
-        return NextResponse.json({ error: 'Chapters can be generated only for an imported audiobook' }, { status: 400 });
-      }
       const body = await readJsonBody(request);
       if (!body.ok) return body.response;
       const action = (body.data as { action?: string } | null)?.action;
+      // Uploaded to Audiobookshelf with no local copy left: only a stored list can be applied (pushed)
+      const uploadedOnly = !found.audiobook?.filePath && !!found.audiobook?.absUpload;
+      if (found.type === 'ebook' || (!found.audiobook?.filePath && !uploadedOnly) || !['downloaded', 'available'].includes(found.status)) {
+        return NextResponse.json({ error: 'Chapters can be generated only for an imported audiobook' }, { status: 400 });
+      }
+      if (uploadedOnly && action !== 'apply') {
+        return NextResponse.json({ error: 'The book was uploaded to Audiobookshelf and RMAB no longer has a copy to analyze' }, { status: 400 });
+      }
       const job = found.chapterJob as StoredChapterJob | null;
       if (job?.state === 'running' || job?.state === 'queued') {
         return NextResponse.json({ error: 'Chapter generation is already queued or running' }, { status: 409 });

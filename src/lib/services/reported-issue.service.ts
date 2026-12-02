@@ -7,6 +7,7 @@
  */
 
 import { prisma } from '@/lib/db';
+import { Prisma } from '@/generated/prisma/client';
 import { findPlexMatch } from '@/lib/utils/audiobook-matcher';
 import { RMABLogger } from '@/lib/utils/logger';
 import { UNAPPROVED_STATUSES } from '@/lib/constants/request-statuses';
@@ -169,6 +170,7 @@ export async function replaceAudiobook(
           absItemId: true,
           filePath: true,
           filesHash: true,
+          absUpload: true,
         },
       },
     },
@@ -247,6 +249,7 @@ export async function replaceAudiobook(
       status: 'requested',
       plexGuid: null,
       absItemId: null,
+      absUpload: Prisma.DbNull,
       ...(ebookStays ? {} : { filePath: null, fileFormat: null }),
       fileSizeBytes: null,
       filesHash: null,

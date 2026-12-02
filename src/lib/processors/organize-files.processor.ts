@@ -33,6 +33,7 @@ import { readImportLibrarySettings, recordLinkOutcome, refuseLinkedImport } from
 import { applyPostImportCategory } from './post-import-category';
 import { triggerScanAfterImport } from './post-import-scan';
 import { queueChapterGeneration } from '../chapters/queue';
+import { queueUploadDelivery, resetDeliveryForImport } from '../services/audiobookshelf/delivery-queue';
 import { preferredEbookFile } from '../utils/import-inventory';
 import { findEbookOnDisk } from '../utils/ebook-on-disk';
 import { recordEbookPlacement } from '../utils/ebook-placement';
@@ -364,8 +365,12 @@ export async function processOrganizeFiles(payload: OrganizeFilesPayload): Promi
     // Trigger filesystem scan if enabled (Plex or Audiobookshelf)
     await triggerScanAfterImport('audiobook', logger, request.targetLibraryId);
 
-    // Chapter generation (fork): queued in the background, never fails the import
-    await queueChapterGeneration(requestId, logger);
+    // Chapter generation (fork): queued in the background, never fails the import. Upload delivery
+    // (fork) follows it, so chapters written into the file go up with the book; with chapters off
+    // the upload is queued right away.
+    await resetDeliveryForImport(requestId);
+    const chaptersQueued = await queueChapterGeneration(requestId, logger);
+    if (!chaptersQueued) await queueUploadDelivery(requestId, logger);
 
     const configService = getConfigService();
 

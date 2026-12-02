@@ -40,7 +40,8 @@ export type JobType =
   | 'search_ebook'
   | 'start_direct_download'
   | 'monitor_direct_download'
-  | 'generate_chapters';
+  | 'generate_chapters'
+  | 'deliver_to_abs';
 
 export interface JobPayload {
   jobId?: string; // Database job ID (added automatically by addJob)
@@ -472,6 +473,12 @@ export class JobQueueService {
       return await processGenerateChapters(job.data);
     });
 
+    // Upload delivery (fork): one upload at a time
+    this.queue.process('deliver_to_abs', 1, async (job: BullJob) => {
+      const { processDeliverToAbs } = await import('../processors/deliver-to-abs.processor');
+      return await processDeliverToAbs(job.data);
+    });
+
     this.queue.process('search_ebook', 2, async (job: BullJob<SearchEbookPayload>) => {
       const { processSearchEbook } = await import('../processors/search-ebook.processor');
       return await processSearchEbook(job.data);
@@ -769,6 +776,18 @@ export class JobQueueService {
       'generate_chapters',
       { requestId, phase, ...(waits ? { waits } : {}) },
       { priority: 3, attempts: 1, ...(delayMs ? { delay: delayMs } : {}) }
+    );
+  }
+
+  /**
+   * Upload delivery (fork): upload an imported book to Audiobookshelf. `retries` counts automatic
+   * retries after a connection problem.
+   */
+  async addDeliverToAbsJob(requestId: string, retries = 0, delayMs = 0): Promise<string> {
+    return await this.addJob(
+      'deliver_to_abs',
+      { requestId, ...(retries ? { retries } : {}) },
+      { priority: 4, attempts: 1, ...(delayMs ? { delay: delayMs } : {}) }
     );
   }
 

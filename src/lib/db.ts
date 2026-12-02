@@ -36,6 +36,8 @@ function getPooledDatabaseUrl(): string {
 //   src/lib/services/library/library-display.ts.
 // - `file_size_bytes` (#600): a BigInt, which NextResponse.json cannot serialize, so full-row reads
 //   must not carry it into a response. Readers select it and convert it (toJsonSafe).
+// - `abs_upload` (fork, upload delivery): Audiobookshelf paths of an uploaded book; read only where
+//   the delivery, chapter push and request delete select it.
 export const prisma = processSingleton('prisma', () =>
   new PrismaClient({
     log: process.env.NODE_ENV === 'development' ? ['query', 'error', 'warn'] : ['error'],
@@ -45,7 +47,7 @@ export const prisma = processSingleton('prisma', () =>
       },
     },
     omit: {
-      audiobook: { libraryAsin: true, fileSizeBytes: true },
+      audiobook: { libraryAsin: true, fileSizeBytes: true, absUpload: true },
     },
   })
 );

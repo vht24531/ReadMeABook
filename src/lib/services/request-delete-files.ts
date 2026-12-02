@@ -359,7 +359,9 @@ export async function deleteLibraryRecords(book: { title: string; author: string
 }
 
 /** Why deleting this book's request would keep its library files (no side effects), or null. */
-export async function audiobookFolderKeptReason(book: DeleteBook): Promise<string | null> {
+export async function audiobookFolderKeptReason(book: DeleteBook & { absUpload?: unknown }): Promise<string | null> {
+  // Upload delivery (fork): an uploaded book is removed through Audiobookshelf by the delete itself
+  if (!book.filePath && book.absUpload) return null;
   if (!book.filePath) {
     return book.absItemId || book.plexGuid ? NO_FOLDER_REASON : null;
   }

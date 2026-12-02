@@ -208,6 +208,11 @@ model Audiobook {
   // File hash for accurate library matching (SHA256 of sorted audio filenames)
   filesHash String? @map("files_hash") @db.Text
 
+  // Upload delivery (fork): what RMAB uploaded to Audiobookshelf for this book ({ itemId, libraryId, path,
+  // files: [{ name, size }] }, path as ABS sees it). Set once the upload is verified; filePath is then NULL
+  // unless the local copy is kept. Deleting the request removes exactly these files through ABS. NULL = not uploaded.
+  absUpload Json? @map("abs_upload")
+
   createdAt   DateTime  @default(now()) @map("created_at")
   updatedAt   DateTime  @updatedAt @map("updated_at")
   completedAt DateTime? @map("completed_at")
@@ -277,6 +282,9 @@ model Request {
   // Chapter generation (fork): state, progress and the planned list ({ state, step, progress, source, count,
   // confidence, applied, chapters, notes, duration, message, updatedAt }). NULL = never run.
   chapterJob       Json?     @map("chapter_job")
+  // Upload delivery (fork): state and progress of the upload to Audiobookshelf ({ state, step, progress,
+  // bytesDone, bytesTotal, itemId, absPath, message, updatedAt }). NULL = delivered by shared folder / never run.
+  deliveryJob      Json?     @map("delivery_job")
 
   // Soft delete support
   deletedAt DateTime? @map("deleted_at")

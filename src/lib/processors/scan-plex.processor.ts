@@ -8,6 +8,7 @@
 
 import { ScanPlexPayload } from '../services/job-queue.service';
 import { prisma } from '../db';
+import { Prisma } from '@/generated/prisma/client';
 import { getLibraryService } from '../services/library';
 import { getConfigService } from '../services/config.service';
 import { getThumbnailCacheService } from '../services/thumbnail-cache.service';
@@ -242,7 +243,7 @@ export async function processScanPlex(payload: ScanPlexPayload): Promise<any> {
             // Clear library linkage (and the library ASIN followed from that item, #325a)
             await prisma.audiobook.update({
               where: { id: audiobook.id },
-              data: { status: 'requested', plexGuid: null, absItemId: null, libraryAsin: null, updatedAt: new Date() },
+              data: { status: 'requested', plexGuid: null, absItemId: null, libraryAsin: null, absUpload: Prisma.DbNull, updatedAt: new Date() },
             });
 
             audiobooksReset++;
@@ -323,6 +324,7 @@ export async function processScanPlex(payload: ScanPlexPayload): Promise<any> {
             plexGuid: null,
             absItemId: null,
             libraryAsin: null,
+            absUpload: Prisma.DbNull, // upload delivery (fork): the uploaded item is gone too
             updatedAt: new Date(),
           },
         });
