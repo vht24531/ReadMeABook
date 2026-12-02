@@ -3,16 +3,17 @@
 Image: `ghcr.io/vht24531/readmeabook` (public, amd64). Same container as upstream ReadMeABook
 (PostgreSQL + Redis + app in one), plus three features. Everything else in upstream's docs applies.
 
-**What runs where** — one container per service, all independent of each other:
+**What runs where** — everything RMAB needs is in **one container**:
 
-| Container | What | How |
-|---|---|---|
-| `readmeabook` | RMAB + its PostgreSQL + Redis + speech-to-text | LXC from the OCI image (2A) or Docker (2B) |
-| `prowlarr` | Indexer manager: searches AudioBook Bay, Knaben, TPB… for RMAB | Debian LXC + `deploy/proxmox/prowlarr-install.sh` (step 1b) |
-| Audiobookshelf | Your existing one | unchanged |
-| Premiumize | Cloud, nothing to host | API key only |
+| Inside the `readmeabook` container | Port |
+|---|---|
+| ReadMeABook (web UI) | 3030 |
+| Prowlarr (indexer search: AudioBook Bay, Knaben, TPB…) | 9696 |
+| PostgreSQL, Redis, speech-to-text | internal only |
 
-RMAB doesn't search torrent sites itself; Prowlarr does that, so it's the one extra service. qBittorrent is **not** needed: Premiumize downloads in the cloud and RMAB copies the files.
+Outside: your existing **Audiobookshelf**, and **Premiumize** (cloud, API key only). qBittorrent is not needed: Premiumize downloads in the cloud and RMAB copies the files.
+
+Prefer Prowlarr in its own container (e.g. you already run one)? Set `BUNDLED_PROWLARR=false` and see *Appendix: separate Prowlarr*.
 
 ---
 
@@ -21,7 +22,6 @@ RMAB doesn't search torrent sites itself; Prowlarr does that, so it's the one ex
 | You need | Notes |
 |---|---|
 | Audiobookshelf | Already running. Create an **API key** (Audiobookshelf → Settings → API Keys → Add API Key) for a user that can **update** items — chapters and tags are written through it. |
-| Prowlarr | Its own container, set up in step 1b. |
 | Premiumize | Premium account, API key from https://www.premiumize.me/account |
 | Disk layout | One folder per Audiobookshelf library that RMAB should fill, plus a downloads folder. All on the same filesystem if you can (hard links instead of copies). |
 | Resources | 1 vCPU, 2 GB RAM, 8 GB disk for the container itself. Chapter generation runs one book at a time at the lowest CPU priority. |
@@ -36,25 +36,6 @@ Example host layout (used below):
 ```
 
 ---
-
-## 1b. Prowlarr in its own Debian LXC
-
-1. Create a container from the standard **Debian 13** template (CT Templates → Templates → `debian-13-standard`): unprivileged, **1 core, 512 MB RAM, 4 GB disk**, network on the same bridge.
-2. In its console, as root:
-
-   ```bash
-   apt-get update && apt-get install -y curl
-   curl -fsSL https://raw.githubusercontent.com/vht24531/ReadMeABook/main/deploy/proxmox/prowlarr-install.sh | bash
-   ```
-
-   It installs the official Prowlarr release (checksum-verified) as a systemd service and prints the **URL** (`http://<ip>:9696`) and **API key**. Run the same command again later to reinstall/update to the version pinned in the script; data in `/var/lib/prowlarr` is kept.
-3. Open the URL, set a login (Settings → General → Authentication), then **Indexers → Add Indexer**:
-   - AudioBook Bay, Knaben, The Pirate Bay (any public torrent indexers you like).
-   - Note: AudioBook Bay changes domains often; if it fails, edit the indexer's **Base URL** to a working mirror.
-   - Give each indexer the **Audio → Audiobook** category (RMAB searches category 3030).
-4. Keep the URL and API key for RMAB's setup.
-
-Prowlarr's own in-app updater is disabled (the script manages the version), so updating is just re-running the script.
 
 ---
 
@@ -118,7 +99,9 @@ If Audiobookshelf runs as another user, give both the same group (`chgrp -R` + `
 PUBLIC_URL=http://<container-ip>:3030
 ```
 
-Optional: `PUID`/`PGID` to run the app as another user (see 2A.4).
+Optional: `PUID`/`PGID` to run the app as another user (see 2A.4); `BUNDLED_PROWLARR=false` to use an external Prowlarr.
+
+Prowlarr's data (indexers, settings) lives in `/app/config/prowlarr`, so it is on the config mount and survives updates. Its version is pinned in the image and updates with it.
 
 **2A.6 Start and check:**
 
@@ -139,7 +122,7 @@ services:
     container_name: readmeabook
     restart: unless-stopped
     stop_grace_period: 90s
-    ports: ["3030:3030"]
+    ports: ["3030:3030", "9696:9696"]   # 9696 = bundled Prowlarr UI
     environment:
       PUBLIC_URL: http://<host>:3030
       PUID: 1000
@@ -164,7 +147,10 @@ Open `http://<ip>:3030`:
 1. **Backend:** Audiobookshelf.
 2. **Audiobookshelf** — server URL (as RMAB reaches it, e.g. `http://192.168.1.20:13378`) and the API key, **Test**, then **Audiobook library** = your main library (e.g. "Audiobooks").
 3. **Authentication** (local accounts is fine) → **admin account**.
-4. **Prowlarr** — URL + API key; enable your indexers.
+4. **Prowlarr** — the bundled one is detected: URL (`http://127.0.0.1:9696`) and API key are filled in (green note). Before continuing:
+   - open `http://<ip>:9696` in another tab, set a login (Settings → General → Authentication),
+   - **Indexers → Add Indexer**: AudioBook Bay, Knaben, The Pirate Bay… (AudioBook Bay changes domains often; if it fails, set a working mirror as its **Base URL**),
+   - back in RMAB press **Fetch Indexers** and enable them.
 5. **Download client: Premiumize** — card "Torrent · Cloud". Paste the API key, **Test** (expect "premium until …"). Keep the defaults for now.
 6. **Paths:**
    - Download dir: `/downloads`
@@ -247,3 +233,26 @@ The image is rebuilt on every push to `main` of github.com/vht24531/ReadMeABook;
 ## 7. Backups
 
 Back up `/tank/appdata/rmab` (config incl. `.secrets`, pgdata). The secrets file encrypts stored API keys — without it they can't be read.
+
+---
+
+## Appendix: separate Prowlarr (optional)
+
+Only if you don't want the bundled one. Set `BUNDLED_PROWLARR=false` on the RMAB container, then:
+
+1. Create a container from the standard **Debian 13** template (CT Templates → Templates → `debian-13-standard`): unprivileged, **1 core, 512 MB RAM, 4 GB disk**, network on the same bridge.
+2. In its console, as root:
+
+   ```bash
+   apt-get update && apt-get install -y curl
+   curl -fsSL https://raw.githubusercontent.com/vht24531/ReadMeABook/main/deploy/proxmox/prowlarr-install.sh | bash
+   ```
+
+   It installs the official Prowlarr release (checksum-verified) as a systemd service and prints the **URL** (`http://<ip>:9696`) and **API key**. Run the same command again later to reinstall/update to the version pinned in the script; data in `/var/lib/prowlarr` is kept.
+3. Open the URL, set a login (Settings → General → Authentication), then **Indexers → Add Indexer**:
+   - AudioBook Bay, Knaben, The Pirate Bay (any public torrent indexers you like).
+   - Note: AudioBook Bay changes domains often; if it fails, edit the indexer's **Base URL** to a working mirror.
+   - Give each indexer the **Audio → Audiobook** category (RMAB searches category 3030).
+4. Keep the URL and API key for RMAB's setup.
+
+Prowlarr's own in-app updater is disabled (the script manages the version), so updating is just re-running the script.

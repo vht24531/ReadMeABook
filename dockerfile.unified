@@ -108,6 +108,29 @@ RUN set -eu; \
     /usr/local/bin/whisper-cli --help >/dev/null 2>&1 || { echo "ERROR: whisper-cli does not run" >&2; exit 1; }
 
 # ============================================================================
+# prowlarr: official Prowlarr release, bundled as an optional service (fork)
+# ============================================================================
+# Pinned version + sha256 per arch (from the GitHub release digests). Only the extracted
+# tree is shipped. BUNDLED_PROWLARR=false at runtime leaves it unused.
+FROM debian:bookworm AS prowlarr
+ARG TARGETARCH
+ARG PROWLARR_VERSION=3.1.0.5799
+ARG PROWLARR_SHA256_AMD64=e9c66fd3d2c5e94ca51e2495eb9e99ee16004dc396cac4e74905d1408fe31767
+ARG PROWLARR_SHA256_ARM64=1e74262cf955ee60b8091d100a109d66402e5786ede5f3b68fa77347d562174a
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl && rm -rf /var/lib/apt/lists/*
+RUN set -eu; \
+    case "${TARGETARCH:-amd64}" in \
+        amd64) arch=x64; sha="$PROWLARR_SHA256_AMD64" ;; \
+        arm64) arch=arm64; sha="$PROWLARR_SHA256_ARM64" ;; \
+        *) echo "ERROR: no Prowlarr build for $TARGETARCH" >&2; exit 1 ;; \
+    esac; \
+    f="Prowlarr.master.${PROWLARR_VERSION}.linux-core-${arch}.tar.gz"; \
+    curl -fsSL -o "/tmp/$f" "https://github.com/Prowlarr/Prowlarr/releases/download/v${PROWLARR_VERSION}/$f"; \
+    echo "$sha  /tmp/$f" | sha256sum -c -; \
+    tar -xzf "/tmp/$f" -C /opt; rm "/tmp/$f"; \
+    test -x /opt/Prowlarr/Prowlarr
+
+# ============================================================================
 # builder: full dependency tree + Next.js standalone build (never shipped)
 # ============================================================================
 FROM node:24-bookworm AS builder
@@ -219,6 +242,8 @@ COPY --chown=root:root scripts ./scripts
 # Chapter generation speech-to-text (fork): whisper.cpp CLI (MIT); model downloaded on first use
 COPY --from=whisper /usr/local/bin/whisper-cli /usr/local/bin/whisper-cli
 COPY --from=whisper /usr/local/share/whisper.cpp.LICENSE /usr/local/share/licenses/whisper.cpp.LICENSE
+# Bundled Prowlarr (fork, GPL-3.0): optional service, see prowlarr-start.sh
+COPY --from=prowlarr /opt/Prowlarr /opt/Prowlarr
 
 # Native prebuilds for other platforms: bcrypt 6 ships prebuilds/<platform>-<arch>/ for every
 # platform and tracing copies the whole folder. node-gyp-build only loads prebuilds/linux-<arch>/,
@@ -272,6 +297,8 @@ COPY --chown=root:root docker/unified/app-start.sh /app/app-start.sh
 RUN sed -i 's/\r$//' /app/app-start.sh && chmod +x /app/app-start.sh
 
 # Copy redis startup wrapper
+COPY --chown=root:root docker/unified/prowlarr-start.sh /app/prowlarr-start.sh
+RUN sed -i 's/\r$//' /app/prowlarr-start.sh && chmod +x /app/prowlarr-start.sh
 COPY --chown=root:root docker/unified/redis-start.sh /app/redis-start.sh
 # Convert line endings and make executable
 RUN sed -i 's/\r$//' /app/redis-start.sh && chmod +x /app/redis-start.sh
@@ -293,7 +320,7 @@ RUN --network=none \
     node /tmp/guard/runtime-guard.js
 
 # Expose app port
-EXPOSE 3030
+EXPOSE 3030 9696
 
 # Health check
 HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \

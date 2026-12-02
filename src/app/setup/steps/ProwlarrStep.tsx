@@ -5,7 +5,7 @@
 
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { IndexerManagement } from '@/components/admin/indexers/IndexerManagement';
@@ -42,6 +42,23 @@ export function ProwlarrStep({
 }: ProwlarrStepProps) {
   const [configuredIndexers, setConfiguredIndexers] = useState<SelectedIndexer[]>(prowlarrIndexers);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  // Fork: the container's bundled Prowlarr fills in its own URL + key
+  const [bundled, setBundled] = useState<{ url: string; version: string | null } | null>(null);
+  useEffect(() => {
+    let active = true;
+    Promise.resolve()
+      .then(() => fetch('/api/setup/bundled-prowlarr'))
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (!active || !d?.bundled) return;
+        setBundled({ url: d.url, version: d.version });
+        if (!prowlarrUrl) onUpdate('prowlarrUrl', d.url);
+        if (!prowlarrApiKey) onUpdate('prowlarrApiKey', d.apiKey);
+      })
+      .catch(() => undefined);
+    return () => { active = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on open
+  }, []);
 
   // Update both local and parent state when indexers change
   const handleIndexersChange = (indexers: SelectedIndexer[]) => {
@@ -77,6 +94,12 @@ export function ProwlarrStep({
       </div>
 
       <div className="space-y-4">
+        {bundled && (
+          <div className="rounded-lg p-4 bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 text-sm text-green-800 dark:text-green-200" data-testid="bundled-prowlarr">
+            Using the Prowlarr built into this container{bundled.version ? ` (v${bundled.version})` : ''}. URL and API key are filled in.
+            It starts with no indexers: open Prowlarr on port 9696 of this host, add yours (e.g. AudioBook Bay, Knaben), then press <strong>Fetch Indexers</strong> below.
+          </div>
+        )}
         <div>
           <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
             Prowlarr URL
