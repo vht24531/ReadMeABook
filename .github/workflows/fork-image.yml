@@ -2,7 +2,7 @@
 # Fork image build: publishes ghcr.io/<owner>/readmeabook from the fork's branches.
 # Docs: documentation/deployment/fork-image.md
 #
-# - push to `fork` (the fork's integration branch): tests, then :latest + :sha-<short>
+# - push to `main` (the fork's main = upstream + fork features): tests, then :latest + :sha-<short>
 # - push to feat/** : tests, then :<branch-slug> (for trying a branch before it lands)
 # - manual dispatch: same as a push on the chosen ref
 # amd64 only (the target host is x86 Proxmox); arm64 builds take ~1 h under QEMU on hosted runners.
@@ -10,7 +10,7 @@ name: Fork image
 
 on:
   push:
-    branches: [fork, 'feat/**']
+    branches: [main, 'feat/**']
     paths-ignore: ['documentation/**', '**.md']
   workflow_dispatch:
 
@@ -70,8 +70,8 @@ jobs:
         with:
           images: ${{ steps.name.outputs.image }}
           tags: |
-            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/fork' }}
-            type=ref,event=branch,enable=${{ github.ref != 'refs/heads/fork' }}
+            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
+            type=ref,event=branch,enable=${{ github.ref != 'refs/heads/main' }}
             type=sha,prefix=sha-
           labels: |
             org.opencontainers.image.title=ReadMeABook (fork: Premiumize, multi-library, chapters)
