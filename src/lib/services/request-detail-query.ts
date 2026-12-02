@@ -65,6 +65,9 @@ export const OWNER_REQUEST_DETAIL_SELECT = {
   parentRequestId: true,
   deletedAt: true,
   explicit: true, // #542
+  targetLibraryId: true, // multi-library (fork)
+  chapterJob: true, // chapter generation (fork)
+  deliveryJob: true, // upload delivery (fork): state and progress for the owner's card
   // Same fields as the admin view minus the library file path (GET /api/requests strips it too)
   audiobook: {
     select: {

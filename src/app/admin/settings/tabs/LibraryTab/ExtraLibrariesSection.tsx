@@ -32,6 +32,8 @@ export function ExtraLibrariesSection({ primaryLibraryId }: Props) {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
+  // Upload delivery (fork): no shared folder per library; RMAB stages the books itself
+  const [uploadMode, setUploadMode] = useState(false);
 
   const load = useCallback(async () => {
     setLoadError(null);
@@ -46,6 +48,7 @@ export function ExtraLibrariesSection({ primaryLibraryId }: Props) {
       setAbsLibraries((libs.libraries ?? []).map((l: AbsLib) => ({ id: l.id, name: l.name })));
       setPrimaryName(saved.primaryName ?? '');
       setExtras(saved.libraries ?? []);
+      setUploadMode(saved.deliveryMode === 'upload');
     } catch (error) {
       setLoadError(error instanceof Error ? error.message : 'Could not load the libraries');
     }
@@ -77,7 +80,8 @@ export function ExtraLibrariesSection({ primaryLibraryId }: Props) {
       const res = await fetchWithAuth('/api/admin/settings/audiobookshelf/extra-libraries', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ primaryName, libraries: extras }),
+        // Upload mode: the server picks each library's local staging folder
+        body: JSON.stringify({ primaryName, libraries: uploadMode ? extras.map((e) => ({ ...e, mediaDir: '' })) : extras }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Saving failed');
@@ -97,9 +101,11 @@ export function ExtraLibrariesSection({ primaryLibraryId }: Props) {
       <div>
         <h4 className="text-sm font-semibold text-gray-900 dark:text-gray-100">Extra libraries</h4>
         <p className={hint}>
-          Let requests go to more Audiobookshelf libraries (e.g. a kids&apos; or a shared shelf). Each one needs its
-          folder mounted into this container; RMAB writes the book there and Audiobookshelf picks it up. People
-          choose the library when they request a book; the main library is the default.
+          Let requests go to more Audiobookshelf libraries (e.g. a kids&apos; or a shared shelf).{' '}
+          {uploadMode
+            ? 'Books are uploaded to the chosen library over the network; no folder to set up.'
+            : 'Each one needs its folder mounted into this container; RMAB writes the book there and Audiobookshelf picks it up.'}{' '}
+          People choose the library when they request a book; the main library is the default.
         </p>
       </div>
 
@@ -148,7 +154,7 @@ export function ExtraLibrariesSection({ primaryLibraryId }: Props) {
             <label htmlFor={`extra-name-${i}`} className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Display name</label>
             <input id={`extra-name-${i}`} className={field} value={extra.name} maxLength={80} onChange={(e) => update(i, { name: e.target.value })} />
           </div>
-          <div>
+          {!uploadMode && <div>
             <label htmlFor={`extra-dir-${i}`} className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Folder in this container</label>
             <input
               id={`extra-dir-${i}`}
@@ -158,7 +164,7 @@ export function ExtraLibrariesSection({ primaryLibraryId }: Props) {
               onChange={(e) => update(i, { mediaDir: e.target.value })}
             />
             <p className={hint}>The same folder this Audiobookshelf library watches, as mounted into RMAB.</p>
-          </div>
+          </div>}
         </div>
       ))}
 

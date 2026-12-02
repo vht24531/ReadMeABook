@@ -9,6 +9,7 @@ import { Settings, ABSLibrary } from '../../lib/types';
 import { AUDIBLE_REGIONS } from '@/lib/types/audible';
 import { AudibleLanguageFilterOption } from './AudibleLanguageFilterOption';
 import { ExtraLibrariesSection } from './ExtraLibrariesSection';
+import { DeliveryModeSection } from './DeliveryModeSection';
 import { ChapterGenerationSection } from './ChapterGenerationSection';
 import { RequesterTagOption } from './RequesterTagOption';
 import { ExplicitMarkOption } from './ExplicitMarkOption';
@@ -204,6 +205,8 @@ export function AudiobookshelfSection({
           </div>
         )}
       </div>
+
+      {settings.audiobookshelf.libraryId && <DeliveryModeSection />}
 
       {settings.audiobookshelf.libraryId && <ExtraLibrariesSection primaryLibraryId={settings.audiobookshelf.libraryId} />}
 

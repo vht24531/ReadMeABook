@@ -21,6 +21,7 @@ import { useExplicitMarkEnabled } from '@/lib/hooks/useExplicitMark';
 import { RequestExplicitControl } from './ExplicitCheckbox';
 import { useTargetLibraries } from '@/components/audiobooks/TargetLibraryPicker';
 import { ChapterStatus, type ChapterJobView } from './ChapterStatus';
+import { DeliveryStatus, type DeliveryJobView } from './DeliveryStatus';
 
 interface RequestCardProps {
   request: {
@@ -39,6 +40,7 @@ interface RequestCardProps {
     explicit?: boolean; // #542
     targetLibraryId?: string | null; // multi-library (fork); null = main library
     chapterJob?: ChapterJobView | null; // chapter generation (fork)
+    deliveryJob?: DeliveryJobView | null; // upload delivery (fork)
     audiobook: {
       id: string;
       audibleAsin?: string;
@@ -284,6 +286,11 @@ export function RequestCard({ request, showActions = true, onChanged }: RequestC
               {targetLibraryName && (
                 <span data-testid="request-target-library"> · {targetLibraryName}</span>
               )}
+              {request.type !== 'ebook' && request.deliveryJob && (
+                <div className="mt-1">
+                  <DeliveryStatus requestId={request.id} job={request.deliveryJob} isAdmin={user?.role === 'admin'} onChanged={onChanged} />
+                </div>
+              )}
               {request.type !== 'ebook' && (request.chapterJob || (user?.role === 'admin' && ['downloaded', 'available'].includes(request.status))) && (
                 <div className="mt-1">
                   <ChapterStatus
@@ -291,6 +298,7 @@ export function RequestCard({ request, showActions = true, onChanged }: RequestC
                     job={request.chapterJob}
                     isAdmin={user?.role === 'admin'}
                     canGenerate={['downloaded', 'available'].includes(request.status)}
+                    canRegenerate={request.deliveryJob?.state !== 'done'}
                     onChanged={onChanged}
                   />
                 </div>

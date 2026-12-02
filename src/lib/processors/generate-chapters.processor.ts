@@ -121,10 +121,32 @@ async function applyChapters(
 
 export async function processGenerateChapters(payload: GenerateChaptersPayload, deps?: PlannerDeps): Promise<StoredChapterJob> {
   const logger = RMABLogger.forJob(payload.jobId, 'GenerateChapters');
+  const result = await generateChapters(payload, deps, logger);
+  // Upload delivery (fork): the import run is done (chapters are in the file, or the push waits for
+  // the Audiobookshelf item the upload creates), so the book can go up now. Idempotent.
+  if (payload.phase === 'import') {
+    const { queueUploadDelivery } = await import('@/lib/services/audiobookshelf/delivery-queue');
+    await queueUploadDelivery(payload.requestId, logger);
+  }
+  return result;
+}
+
+async function generateChapters(payload: GenerateChaptersPayload, deps: PlannerDeps | undefined, logger: RMABLogger): Promise<StoredChapterJob> {
   const request = await prisma.request.findFirst({
     where: { id: payload.requestId, deletedAt: null },
-    select: { id: true, audiobookId: true, type: true, chapterJob: true, audiobook: { select: { filePath: true, audibleAsin: true, title: true } } },
+    select: { id: true, audiobookId: true, type: true, chapterJob: true, audiobook: { select: { filePath: true, audibleAsin: true, title: true, absUpload: true } } },
   });
+  // Uploaded to Audiobookshelf and the local copy removed: a stored list can still be pushed there
+  // (an admin's apply, or the import run waiting for the item the upload created)
+  if (request && request.type !== 'ebook' && !request.audiobook?.filePath && request.audiobook?.absUpload && (payload.phase === 'apply' || payload.waits)) {
+    const stored = (request.chapterJob ?? null) as StoredChapterJob | null;
+    if (!stored?.chapters?.length || !stored.duration) {
+      await saveChapterJob(request.id, { state: 'failed', message: 'no chapter list to apply' });
+      return { state: 'failed', message: 'no chapter list to apply', updatedAt: new Date().toISOString() };
+    }
+    const res = await applyChapters(request, stored.chapters, stored.duration, [], payload.phase === 'apply' ? 'apply' : 'import', { writeFile: false, pushAbs: true }, 'audiobookshelf', logger);
+    return finish(request.id, payload, stored, res, logger);
+  }
   if (!request || request.type === 'ebook' || !request.audiobook?.filePath) {
     return { state: 'skipped', message: 'no imported audiobook for this request', updatedAt: new Date().toISOString() };
   }
@@ -141,8 +163,10 @@ export async function processGenerateChapters(payload: GenerateChaptersPayload, 
       return { state: 'failed', message: 'no chapter list to apply', updatedAt: new Date().toISOString() };
     }
     const files = (await listBookFiles(request.audiobook.filePath)).map((f) => f.path);
+    // A wait run only pushes to Audiobookshelf: the file may be uploading right now (upload delivery)
+    const settingsNow = payload.phase === 'apply' ? writeSettings : { ...writeSettings, writeFile: false };
     const res = await applyChapters(request, stored.chapters, stored.duration, files,
-      payload.phase === 'apply' ? 'apply' : 'import', writeSettings, backendMode, logger);
+      payload.phase === 'apply' ? 'apply' : 'import', settingsNow, backendMode, logger);
     return finish(request.id, payload, stored, res, logger);
   }
 

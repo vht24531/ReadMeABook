@@ -4,6 +4,7 @@
  */
 
 import { prisma } from '@/lib/db';
+import { Prisma } from '@/generated/prisma/client';
 import { RMABLogger } from '@/lib/utils/logger';
 import { getConfigService } from './config.service';
 import { deleteBackendItem, deleteLibraryRecords, removeAudiobookFolder } from './request-delete-files';
@@ -30,7 +31,22 @@ export interface ReplaceBook {
  * - No stored folder (book added to Plex/ABS outside RMAB): the backend removes
  *   it (ABS hard=1, Plex DELETE), as before.
  */
-export async function removeLibraryContentForReplace(audiobook: ReplaceBook): Promise<string | null> {
+export async function removeLibraryContentForReplace(audiobook: ReplaceBook & { absUpload?: unknown }): Promise<string | null> {
+  // Upload delivery (fork): the uploaded files in Audiobookshelf, removed only while still RMAB's
+  const { readAbsUpload } = await import('@/lib/processors/deliver-to-abs-finish');
+  const uploaded = readAbsUpload(audiobook.absUpload);
+  if (uploaded) {
+    const { removeUploadedBook } = await import('./audiobookshelf/upload-delete');
+    const outcome = await removeUploadedBook(uploaded, audiobook.title);
+    if (outcome.kind === 'kept') return outcome.reason;
+    if (audiobook.filePath) {
+      const local = await removeAudiobookFolder(audiobook);
+      if (local.kind === 'kept') logger.warn(`Local copy of "${audiobook.title}" kept: ${local.reason}`);
+    }
+    await prisma.audiobook.update({ where: { id: audiobook.id }, data: { absUpload: Prisma.DbNull } });
+    await deleteLibraryRecords(audiobook);
+    return null;
+  }
   if (!audiobook.filePath) {
     return deleteFromLibrary(audiobook);
   }

@@ -33,13 +33,17 @@ export async function GET(request: NextRequest) {
     return requireAdmin(req, async () => {
       const config = getConfigService();
       const [primaryName, raw] = await Promise.all([config.get(PRIMARY_LIBRARY_NAME_KEY), config.get(EXTRA_LIBRARIES_KEY)]);
-      return NextResponse.json({ primaryName: primaryName || '', libraries: parseExtraLibraries(raw) });
+      const { getDeliveryMode } = await import('@/lib/services/audiobookshelf/delivery-settings');
+      return NextResponse.json({ primaryName: primaryName || '', libraries: parseExtraLibraries(raw), deliveryMode: await getDeliveryMode() });
     });
   });
 }
 
-/** Why this folder can't be a library folder, or null when it can */
-async function folderProblem(dir: string, taken: Array<{ dir: string; what: string }>): Promise<string | null> {
+/**
+ * Why this folder can't be a library folder, or null when it can. Upload delivery (fork): the
+ * folder is RMAB's own working folder and is created when missing.
+ */
+async function folderProblem(dir: string, taken: Array<{ dir: string; what: string }>, create = false): Promise<string | null> {
   if (!path.isAbsolute(dir)) return 'must be an absolute path';
   const resolved = path.resolve(dir);
   if (path.dirname(resolved) === resolved) return 'cannot be a filesystem root';
@@ -48,6 +52,7 @@ async function folderProblem(dir: string, taken: Array<{ dir: string; what: stri
     if (inside(resolved, o) || inside(o, resolved)) return `overlaps ${other.what} (${other.dir})`;
   }
   try {
+    if (create) await fs.mkdir(resolved, { recursive: true });
     const stat = await fs.stat(resolved);
     if (!stat.isDirectory()) return 'is not a folder';
     await fs.access(resolved, fs.constants.W_OK);
@@ -82,6 +87,8 @@ export async function PUT(request: NextRequest) {
           { dir: mediaDir, what: 'the main library folder' },
           { dir: downloadDir || '/downloads', what: 'the download folder' },
         ];
+        const { getDeliveryMode, uploadStagingDir } = await import('@/lib/services/audiobookshelf/delivery-settings');
+        const upload = (await getDeliveryMode()) === 'upload';
         const seen = new Set<string>([primaryId || '']);
         const clean: ExtraLibrary[] = [];
         for (const [i, entry] of libraries.entries()) {
@@ -89,15 +96,17 @@ export async function PUT(request: NextRequest) {
           const label = `Library ${i + 1}`;
           if (typeof id !== 'string' || !id.trim()) return bad(`${label}: choose an Audiobookshelf library`);
           if (seen.has(id.trim())) return bad(`${label}: that library is already used`);
-          if (typeof dir !== 'string' || !dir.trim()) return bad(`${label}: enter the folder RMAB writes its books to`);
-          const problem = await folderProblem(dir.trim(), taken);
+          // Upload delivery: no shared folder; books for this library are staged in RMAB's own folder
+          const folderIn = typeof dir === 'string' && dir.trim() ? dir.trim() : upload ? path.join(uploadStagingDir(), id.trim()) : '';
+          if (!folderIn) return bad(`${label}: enter the folder RMAB writes its books to`);
+          const problem = await folderProblem(folderIn, taken, upload);
           if (problem) return bad(`${label}: the folder ${problem}`);
           seen.add(id.trim());
-          taken.push({ dir: dir.trim(), what: `library ${i + 1}'s folder` });
+          taken.push({ dir: folderIn, what: `library ${i + 1}'s folder` });
           clean.push({
             id: id.trim(),
             name: typeof name === 'string' && name.trim() ? name.trim().slice(0, 80) : id.trim(),
-            mediaDir: path.resolve(dir.trim()),
+            mediaDir: path.resolve(folderIn),
           });
         }
 

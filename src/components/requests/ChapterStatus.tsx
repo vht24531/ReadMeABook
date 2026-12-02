@@ -38,17 +38,19 @@ function clock(t: number): string {
   return `${Math.floor(s / 3600)}:${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
 }
 
-export function ChapterStatus({ requestId, job, isAdmin, canGenerate, onChanged }: {
+export function ChapterStatus({ requestId, job, isAdmin, canGenerate, canRegenerate = true, onChanged }: {
   requestId: string;
   job: ChapterJobView | null | undefined;
   isAdmin: boolean;
   canGenerate: boolean;
+  /** False when RMAB has no copy of the files (uploaded to Audiobookshelf): only Apply stays */
+  canRegenerate?: boolean;
   onChanged?: () => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
-  if (!job && !(isAdmin && canGenerate)) return null;
+  if (!job && !(isAdmin && canGenerate && canRegenerate)) return null;
 
   const act = async (action: 'generate' | 'apply') => {
     setBusy(true);
@@ -73,7 +75,7 @@ export function ChapterStatus({ requestId, job, isAdmin, canGenerate, onChanged 
   let tone = 'text-gray-500 dark:text-gray-400';
   if (job) {
     const where = job.applied?.length ? ` → ${job.applied.map((a) => (a === 'file' ? 'file' : 'Audiobookshelf')).join(' + ')}` : '';
-    const what = `${job.count ?? 0} chapters${job.source ? ` (${SOURCE_LABEL[job.source] ?? job.source}` : ''}${job.confidence !== undefined && job.source ? `, ${Math.round(job.confidence * 100)}%)` : job.source ? ')' : ''}`;
+    const what = `${job.count ?? 0} ${job.count === 1 ? 'chapter' : 'chapters'}${job.source ? ` (${SOURCE_LABEL[job.source] ?? job.source}` : ''}${job.confidence !== undefined && job.source ? `, ${Math.round(job.confidence * 100)}%)` : job.source ? ')' : ''}`;
     switch (job.state) {
       case 'queued': text = `Chapters: ${job.step ?? 'queued'}`; break;
       case 'running': text = `Chapters: ${job.step ?? 'working'}${job.progress !== undefined ? ` ${job.progress}%` : ''}`; tone = 'text-blue-600 dark:text-blue-400'; break;
@@ -102,9 +104,11 @@ export function ChapterStatus({ requestId, job, isAdmin, canGenerate, onChanged 
             {job?.state === 'review' && job.chapters?.length ? (
               <button type="button" disabled={busy} className="underline text-amber-700 dark:text-amber-300" onClick={() => void act('apply')}>Apply</button>
             ) : null}
-            <button type="button" disabled={busy} className="underline text-gray-600 dark:text-gray-300" onClick={() => void act('generate')}>
-              {job ? 'Regenerate' : 'Generate chapters'}
-            </button>
+            {canRegenerate && (
+              <button type="button" disabled={busy} className="underline text-gray-600 dark:text-gray-300" onClick={() => void act('generate')}>
+                {job ? 'Regenerate' : 'Generate chapters'}
+              </button>
+            )}
           </>
         )}
       </div>

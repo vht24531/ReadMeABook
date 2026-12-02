@@ -19,6 +19,9 @@ import { cleanUpRequestDownload, emptyDownloadCleanupCounts } from './request-de
 import { clearRemovedEbookFolder, findChildRequests, keepDeliveredChildren, type ChildRequests } from './request-delete-children';
 import type { KeptFile } from '../utils/book-folder-delete';
 import { BEING_IMPORTED_WHERE, deleteTouchesLibrary } from '../utils/delete-touches-library';
+import { Prisma } from '@/generated/prisma/client';
+import { readAbsUpload } from '../processors/deliver-to-abs-finish';
+import { removeUploadedBook } from './audiobookshelf/upload-delete';
 
 const logger = RMABLogger.create('RequestDelete');
 
@@ -115,6 +118,7 @@ export async function deleteRequest(
             filePath: true,
             fileFormat: true,
             filesHash: true,
+            absUpload: true,
           },
         },
         downloadHistory: {
@@ -181,7 +185,8 @@ export async function deleteRequest(
     const book = request.audiobook;
     let filesDeleted = false;
     let filesKeptReason: string | undefined;
-    let outcome: LibraryFilesOutcome | null = null;
+    // 'uploaded' (fork, upload delivery): the book's files were in Audiobookshelf only
+    let outcome: LibraryFilesOutcome | { kind: 'uploaded'; removed: boolean } | null = null;
     let children: ChildRequests = { delivered: [], undelivered: [], survivorFolder: null };
     if (isEbook) {
       const ebook = await removeEbookFiles(book, request);
@@ -189,9 +194,25 @@ export async function deleteRequest(
       filesKeptReason = ebook.keptReason;
       await clearRemovedEbookFolder(book, ebook.removedFolders ?? []);
     } else {
-      outcome = await removeAudiobookFolder(book);
-      filesDeleted = outcome.kind === 'removed';
+      const uploaded = readAbsUpload(book.absUpload);
+      if (uploaded && !options.refuseInLibrary) {
+        // Upload delivery (fork): the book lives in Audiobookshelf; RMAB removes the files it uploaded there
+        const up = await removeUploadedBook(uploaded, book.title);
+        if (up.kind === 'kept') {
+          outcome = { kind: 'kept', reason: up.reason };
+        } else {
+          // A kept local copy goes too (through the library guard)
+          const local = book.filePath ? await removeAudiobookFolder(book) : null;
+          if (local?.kind === 'kept') logger.warn(`Local copy of "${book.title}" kept: ${local.reason}`);
+          await prisma.audiobook.update({ where: { id: book.id }, data: { absUpload: Prisma.DbNull, filePath: null, updatedAt: new Date() } });
+          outcome = { kind: 'uploaded', removed: up.kind === 'removed' };
+        }
+      } else {
+        outcome = await removeAudiobookFolder(book);
+      }
+      filesDeleted = outcome.kind === 'removed' || (outcome.kind === 'uploaded' && outcome.removed);
       if (outcome.kind === 'kept') filesKeptReason = outcome.reason;
+      if (outcome.kind === 'uploaded') book.absItemId = null; // already removed with its files above
       children = await findChildRequests(requestId, book.id);
     }
     const kept = outcome?.kind === 'removed' && outcome.kept?.length ? outcome.kept : null;

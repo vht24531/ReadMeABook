@@ -26,7 +26,7 @@ describe('Prisma client options', () => {
     (globalThis as Record<symbol, unknown>)[Symbol.for('rmab.singleton.prisma')] = undefined;
     vi.resetModules();
     await import('@/lib/db');
-    expect(constructed.at(-1)?.omit).toEqual({ audiobook: { libraryAsin: true, fileSizeBytes: true } });
+    expect(constructed.at(-1)?.omit).toEqual({ audiobook: { libraryAsin: true, fileSizeBytes: true, absUpload: true } });
   });
 
   it('GET /api/requests/:id still reads audiobook.fileSizeBytes (admin and owner shapes)', async () => {
