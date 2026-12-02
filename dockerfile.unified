@@ -27,6 +27,16 @@ RUN apt-get update && apt-get install -y curl gnupg && \
     curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc | gpg --dearmor -o /etc/apt/keyrings/postgresql.gpg && \
     echo "deb [signed-by=/etc/apt/keyrings/postgresql.gpg] http://apt.postgresql.org/pub/repos/apt bookworm-pgdg main" > /etc/apt/sources.list.d/postgresql.list
 
+# Fork: pin the system accounts the runtime guard expects (postgres 102:106, redis 101:105,
+# ssl-cert 103). Newer node:24-bookworm digests ship an _ssh group at 101, which shifts the IDs
+# apt would otherwise assign. Created only when absent, so an older base is unaffected.
+RUN set -eu; \
+    getent group ssl-cert >/dev/null || groupadd -r -g 103 ssl-cert; \
+    getent group redis >/dev/null || groupadd -r -g 105 redis; \
+    getent group postgres >/dev/null || groupadd -r -g 106 postgres; \
+    id redis >/dev/null 2>&1 || useradd -r -u 101 -g redis -d /var/lib/redis -s /usr/sbin/nologin -c 'redis server' redis; \
+    id postgres >/dev/null 2>&1 || useradd -r -u 102 -g postgres -G ssl-cert -d /var/lib/postgresql -s /bin/bash -c 'PostgreSQL administrator' postgres
+
 # Install PostgreSQL, Redis, supervisord, and gosu (for reliable user switching)
 RUN apt-get update && apt-get install -y \
     postgresql-16 \
@@ -74,6 +84,28 @@ RUN apt-get purge -y imagemagick imagemagick-6-common 'imagemagick-6*' \
 
 ENV LANG=en_US.UTF-8
 ENV LC_ALL=en_US.UTF-8
+
+# ============================================================================
+# whisper: whisper.cpp CLI for chapter generation (fork; never shipped except the binary)
+# ============================================================================
+# Pinned tag + commit. Static ggml/whisper libs, no OpenMP (RMAB runs it with one thread),
+# GGML_NATIVE=OFF so the binary runs on any CPU of the arch (not just the CI runner's).
+# The speech model is NOT in the image: it is downloaded on first use (sha256-checked).
+# Same distro as the runtime (bookworm) so the binary links against the same glibc/libstdc++.
+FROM debian:bookworm AS whisper
+ARG WHISPER_CPP_VERSION=v1.9.6
+ARG WHISPER_CPP_COMMIT=96ec4d9823e9d0211944172da35f9f29134af990
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates git cmake make g++ && rm -rf /var/lib/apt/lists/*
+RUN set -eu; \
+    git clone -q -c advice.detachedHead=false --depth 1 --branch "$WHISPER_CPP_VERSION" https://github.com/ggml-org/whisper.cpp /src; \
+    cd /src; \
+    case "$(git rev-parse HEAD)" in "$WHISPER_CPP_COMMIT"*) ;; *) echo "ERROR: whisper.cpp $WHISPER_CPP_VERSION is $(git rev-parse HEAD), expected $WHISPER_CPP_COMMIT" >&2; exit 1 ;; esac; \
+    cmake -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DGGML_NATIVE=OFF -DGGML_OPENMP=OFF \
+        -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_SERVER=OFF -DWHISPER_SDL2=OFF -DWHISPER_CURL=OFF >/dev/null; \
+    cmake --build build -j"$(nproc)" --target whisper-cli; \
+    install -m 0755 build/bin/whisper-cli /usr/local/bin/whisper-cli; \
+    cp LICENSE /usr/local/share/whisper.cpp.LICENSE; \
+    /usr/local/bin/whisper-cli --help >/dev/null 2>&1 || { echo "ERROR: whisper-cli does not run" >&2; exit 1; }
 
 # ============================================================================
 # builder: full dependency tree + Next.js standalone build (never shipped)
@@ -184,6 +216,9 @@ COPY --from=builder /app/src/generated/prisma ./src/generated/prisma
 COPY --from=prisma-cli /opt/prisma-cli/node_modules ./node_modules
 # Credential recovery (documentation/admin-features/credential-recovery.md)
 COPY --chown=root:root scripts ./scripts
+# Chapter generation speech-to-text (fork): whisper.cpp CLI (MIT); model downloaded on first use
+COPY --from=whisper /usr/local/bin/whisper-cli /usr/local/bin/whisper-cli
+COPY --from=whisper /usr/local/share/whisper.cpp.LICENSE /usr/local/share/licenses/whisper.cpp.LICENSE
 
 # Native prebuilds for other platforms: bcrypt 6 ships prebuilds/<platform>-<arch>/ for every
 # platform and tracing copies the whole folder. node-gyp-build only loads prebuilds/linux-<arch>/,

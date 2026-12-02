@@ -39,7 +39,8 @@ export type JobType =
   // Ebook-specific job types
   | 'search_ebook'
   | 'start_direct_download'
-  | 'monitor_direct_download';
+  | 'monitor_direct_download'
+  | 'generate_chapters';
 
 export interface JobPayload {
   jobId?: string; // Database job ID (added automatically by addJob)
@@ -465,6 +466,12 @@ export class JobQueueService {
     });
 
     // Ebook-specific processors
+    // Chapter generation (fork): one at a time, it is CPU-bound (ffmpeg decode + speech-to-text)
+    this.queue.process('generate_chapters', 1, async (job: BullJob) => {
+      const { processGenerateChapters } = await import('../processors/generate-chapters.processor');
+      return await processGenerateChapters(job.data);
+    });
+
     this.queue.process('search_ebook', 2, async (job: BullJob<SearchEbookPayload>) => {
       const { processSearchEbook } = await import('../processors/search-ebook.processor');
       return await processSearchEbook(job.data);
@@ -751,6 +758,17 @@ export class JobQueueService {
       {
         priority: 8,
       }
+    );
+  }
+
+  /**
+   * Chapter generation (fork). `waits` counts retries while the Audiobookshelf item is not linked yet.
+   */
+  async addGenerateChaptersJob(requestId: string, phase: 'import' | 'manual' | 'apply', waits = 0, delayMs = 0): Promise<string> {
+    return await this.addJob(
+      'generate_chapters',
+      { requestId, phase, ...(waits ? { waits } : {}) },
+      { priority: 3, attempts: 1, ...(delayMs ? { delay: delayMs } : {}) }
     );
   }
 

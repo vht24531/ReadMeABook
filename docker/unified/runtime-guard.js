@@ -227,7 +227,7 @@ function checkElfArch() {
     if (machine !== want) fail(`${file}: e_machine 0x${machine.toString(16)}, expected 0x${want.toString(16)} for ${process.arch}`);
   };
   walk(APP, inspect);
-  ['/usr/local/bin/ffmpeg', '/usr/local/bin/ffprobe'].forEach(inspect);
+  ['/usr/local/bin/ffmpeg', '/usr/local/bin/ffprobe', '/usr/local/bin/whisper-cli'].forEach(inspect);
   const count = (re) => elves.filter((f) => re.test(path.basename(f))).length;
   if (count(/^schema-engine-/) !== 1) fail(`expected 1 schema-engine ELF, found ${count(/^schema-engine-/)}`);
   if (count(/^libquery_engine-.*\.so\.node$/) < 2) fail('expected the CLI and generated-client libquery_engine copies');

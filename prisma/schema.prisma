@@ -274,6 +274,9 @@ model Request {
   // Multi-library (fork): the Audiobookshelf library this request goes to. NULL = the primary library
   // (audiobookshelf.library_id + media_dir); an id = an entry of audiobookshelf.extra_libraries.
   targetLibraryId  String?   @map("target_library_id")
+  // Chapter generation (fork): state, progress and the planned list ({ state, step, progress, source, count,
+  // confidence, applied, chapters, notes, duration, message, updatedAt }). NULL = never run.
+  chapterJob       Json?     @map("chapter_job")
 
   // Soft delete support
   deletedAt DateTime? @map("deleted_at")

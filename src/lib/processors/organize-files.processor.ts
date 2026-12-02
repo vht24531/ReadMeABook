@@ -32,6 +32,7 @@ import { createAudibleDetailsLoader, readMetadataTaggingEnabled, resolveTagDetai
 import { readImportLibrarySettings, recordLinkOutcome, refuseLinkedImport } from './organize-library-placement';
 import { applyPostImportCategory } from './post-import-category';
 import { triggerScanAfterImport } from './post-import-scan';
+import { queueChapterGeneration } from '../chapters/queue';
 import { preferredEbookFile } from '../utils/import-inventory';
 import { findEbookOnDisk } from '../utils/ebook-on-disk';
 import { recordEbookPlacement } from '../utils/ebook-placement';
@@ -362,6 +363,9 @@ export async function processOrganizeFiles(payload: OrganizeFilesPayload): Promi
 
     // Trigger filesystem scan if enabled (Plex or Audiobookshelf)
     await triggerScanAfterImport('audiobook', logger, request.targetLibraryId);
+
+    // Chapter generation (fork): queued in the background, never fails the import
+    await queueChapterGeneration(requestId, logger);
 
     const configService = getConfigService();
 

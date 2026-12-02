@@ -91,6 +91,7 @@
 - **Multi-download-client support (qBittorrent, Transmission, Deluge, SABnzbd, NZBGet; base32 magnets, torrent IDs)** → [phase3/download-clients.md](phase3/download-clients.md)
 - **Premiumize cloud torrent client (cache check, cached-only, cloud-to-local copy, cloud cleanup)** → [integrations/premiumize.md](integrations/premiumize.md)
 - **Multi-library: requests to extra Audiobookshelf libraries (picker, per-library folder, scans, guards)** → [features/multi-library.md](features/multi-library.md)
+- **Chapter generation: Audible list fitted to pauses + local whisper.cpp speech-to-text, written to file or Audiobookshelf** → [features/chapter-generation.md](features/chapter-generation.md)
 - **.torrent/.nzb fetch, redirects, Prowlarr key scoping, which server answered a failed grab (401/403 hint), user-picked release validation** → [phase3/download-clients.md](phase3/download-clients.md#source-fetch--prowlarr-key-scoping)
 - **Custom download category / label, a category another app already uses (ownership, SABnzbd category list #579)** → [phase3/download-clients.md](phase3/download-clients.md#download-categories-46-579)
 - **Admin Add Torrent (a magnet link or a .torrent file for one request; Manual label; seeds once finished, removed if cancelled while downloading)** → [phase3/manual-torrent-download.md](phase3/manual-torrent-download.md)
