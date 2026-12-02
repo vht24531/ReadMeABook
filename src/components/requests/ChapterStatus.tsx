@@ -75,7 +75,7 @@ export function ChapterStatus({ requestId, job, isAdmin, canGenerate, canRegener
   let tone = 'text-gray-500 dark:text-gray-400';
   if (job) {
     const where = job.applied?.length ? ` → ${job.applied.map((a) => (a === 'file' ? 'file' : 'Audiobookshelf')).join(' + ')}` : '';
-    const what = `${job.count ?? 0} chapters${job.source ? ` (${SOURCE_LABEL[job.source] ?? job.source}` : ''}${job.confidence !== undefined && job.source ? `, ${Math.round(job.confidence * 100)}%)` : job.source ? ')' : ''}`;
+    const what = `${job.count ?? 0} ${job.count === 1 ? 'chapter' : 'chapters'}${job.source ? ` (${SOURCE_LABEL[job.source] ?? job.source}` : ''}${job.confidence !== undefined && job.source ? `, ${Math.round(job.confidence * 100)}%)` : job.source ? ')' : ''}`;
     switch (job.state) {
       case 'queued': text = `Chapters: ${job.step ?? 'queued'}`; break;
       case 'running': text = `Chapters: ${job.step ?? 'working'}${job.progress !== undefined ? ` ${job.progress}%` : ''}`; tone = 'text-blue-600 dark:text-blue-400'; break;

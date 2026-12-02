@@ -66,7 +66,7 @@ export function DeliveryStatus({ requestId, job, isAdmin, onChanged }: { request
       tone = 'text-green-700 dark:text-green-300';
       break;
     case 'failed':
-      text = <>Upload to Audiobookshelf failed{job.message ? `: ${job.message}` : ''}</>;
+      text = <>Upload to Audiobookshelf failed{job.message ? <>: <span className="break-words">{job.message}</span></> : ''}</>;
       tone = 'text-red-600 dark:text-red-400';
       break;
   }
@@ -80,9 +80,16 @@ export function DeliveryStatus({ requestId, job, isAdmin, onChanged }: { request
         </div>
       )}
       {isAdmin && job.state === 'failed' && (
-        <button type="button" className="ml-2 underline disabled:opacity-50" disabled={busy} onClick={() => void retry()}>
-          {busy ? 'Retrying…' : 'Retry'}
-        </button>
+        <div className="mt-1">
+          <button
+            type="button"
+            className="px-2 py-0.5 rounded border border-red-300 dark:border-red-700 text-red-700 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-900/30 disabled:opacity-50"
+            disabled={busy}
+            onClick={() => void retry()}
+          >
+            {busy ? 'Retrying…' : '↻ Retry upload'}
+          </button>
+        </div>
       )}
       {error && <span role="alert" className="ml-2 text-red-600 dark:text-red-400">{error}</span>}
     </div>
