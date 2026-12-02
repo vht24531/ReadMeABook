@@ -11,7 +11,7 @@ name: Fork image
 on:
   push:
     branches: [main, 'feat/**']
-    paths-ignore: ['documentation/**', '**.md']
+    paths-ignore: ['documentation/**', '**.md', 'deploy/**']
   workflow_dispatch:
 
 permissions:
