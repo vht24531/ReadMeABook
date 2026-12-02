@@ -23,19 +23,15 @@ Prefer Prowlarr in its own container (e.g. you already run one)? Set `BUNDLED_PR
 |---|---|
 | Audiobookshelf | Already running. Create an **API key** (Audiobookshelf → Settings → API Keys → Add API Key) for a user that can **update** items — chapters and tags are written through it. |
 | Premiumize | Premium account, API key from https://www.premiumize.me/account |
-| Disk layout | One folder per Audiobookshelf library that RMAB should fill, plus a downloads folder. All on the same filesystem if you can (hard links instead of copies). |
-| Resources | 1 vCPU, 2 GB RAM, 8 GB disk for the container itself. Chapter generation runs one book at a time at the lowest CPU priority. |
+| Audiobook folders | One folder per Audiobookshelf library that RMAB should fill. These are the only thing shared with the host; everything else stays inside the RMAB container. |
+| Resources | 1 vCPU, 2 GB RAM, ~24 GB container disk (most of it is room for downloads in progress). Chapter generation runs one book at a time at the lowest CPU priority. |
 
 Example host layout (used below):
 
 ```
 /tank/audiobooks/main      ← Audiobookshelf library "Audiobooks"
 /tank/audiobooks/kids      ← Audiobookshelf library "Kids" (optional, any number)
-/tank/downloads            ← downloads (Premiumize copies land here first)
-/tank/appdata/rmab/{config,cache,pgdata,redis}
 ```
-
----
 
 ---
 
@@ -48,50 +44,55 @@ Needs Proxmox VE 9.1+. Proxmox calls this an *application container* and marks i
 **2A.1 Pull the image** — Datacenter → your node → `local` storage → **CT Templates** → **Pull from OCI Registry**:
 
 ```
-ghcr.io/vht24531/readmeabook:sha-63a2394
+ghcr.io/vht24531/readmeabook:sha-f246057
 ```
 
 Use a `sha-…` tag, not `latest`: the template is a snapshot, so the tag tells you which version you run. Shell alternative:
 
 ```bash
-pvesh create /nodes/<node>/storage/local/oci-registry-pull --reference ghcr.io/vht24531/readmeabook:sha-63a2394
-pveam list local     # note the template name, e.g. local:vztmpl/readmeabook_sha-63a2394.tar
+pvesh create /nodes/<node>/storage/local/oci-registry-pull --reference ghcr.io/vht24531/readmeabook:sha-f246057
+pveam list local     # note the template name, e.g. local:vztmpl/readmeabook_sha-f246057.tar
 ```
 
 **2A.2 Create the container** (CTID 120 as example):
 
 ```bash
-pct create 120 local:vztmpl/readmeabook_sha-63a2394.tar \
+pct create 120 local:vztmpl/readmeabook_sha-f246057.tar \
   --hostname readmeabook --unprivileged 1 \
   --cores 1 --memory 2048 --swap 1024 \
-  --rootfs local-lvm:8 \
+  --rootfs local-lvm:24 \
   --net0 name=eth0,bridge=vmbr0,ip=dhcp
 ```
 
-**2A.3 Storage: data on mount points, never on the rootfs** (upgrading = recreating the container):
+Everything RMAB owns lives **inside the container's own disk** (rootfs):
+
+| Inside the container | What |
+|---|---|
+| `/app/config` | settings, `.secrets` (encrypts stored API keys), Prowlarr data (`/app/config/prowlarr`), speech model |
+| `/var/lib/postgresql/data` | database (requests, users) |
+| `/var/lib/redis` | job queue |
+| `/app/cache` | covers |
+| `/downloads` | downloads in progress; deleted after import when the indexer's cleanup is on (per-indexer setting in RMAB's Prowlarr settings) |
+
+Size the rootfs for the downloads: the biggest book you expect × the number of downloads running at once, plus ~5 GB. 24 GB is comfortable; grow it later with `pct resize 120 rootfs +10G`.
+
+**2A.3 The only mount: the audiobook folders** (they must be shared, because Audiobookshelf reads them):
 
 ```bash
-pct set 120 --mp0 /tank/appdata/rmab/config,mp=/app/config
-pct set 120 --mp1 /tank/appdata/rmab/cache,mp=/app/cache
-pct set 120 --mp2 /tank/appdata/rmab/pgdata,mp=/var/lib/postgresql/data
-pct set 120 --mp3 /tank/appdata/rmab/redis,mp=/var/lib/redis
-pct set 120 --mp4 /tank/downloads,mp=/downloads
-pct set 120 --mp5 /tank/audiobooks,mp=/media
+pct set 120 --mp0 /tank/audiobooks,mp=/media
 ```
 
-Mounting the parent `/tank/audiobooks` at `/media` gives RMAB `/media/main`, `/media/kids`, … in one mount. Audiobookshelf can see the same folders under any paths of its own; that's fine.
+Mounting the parent `/tank/audiobooks` gives RMAB `/media/main`, `/media/kids`, … in one mount. Audiobookshelf can see the same folders under any paths of its own; that's fine.
 
-**2A.4 Ownership (unprivileged LXC).** Container UID N is host UID 100000+N. The app runs as 1000 and PostgreSQL as 102:
+**2A.4 Ownership of the audiobook folders (unprivileged LXC).** Container UID N is host UID 100000+N; the app runs as 1000, so on the host:
 
 ```bash
-chown -R 101000:101000 /tank/appdata/rmab/{config,cache,redis} /tank/downloads
-chown -R 100102:100106 /tank/appdata/rmab/pgdata
-# media: RMAB (101000) must be able to write; Audiobookshelf must be able to read.
-# Easiest: a shared group. Example if Audiobookshelf runs as host uid/gid 101000 too:
+# RMAB (host uid 101000) must write; Audiobookshelf must read.
+# Example if Audiobookshelf also runs as host uid/gid 101000:
 chown -R 101000:101000 /tank/audiobooks && chmod -R g+rwX /tank/audiobooks
 ```
 
-If Audiobookshelf runs as another user, give both the same group (`chgrp -R` + `chmod g+rwX`, then set `PGID` below to that group's container GID). Upstream's idmap alternative: `documentation/deployment/unified.md` → *LXC Configuration*.
+If Audiobookshelf runs as another user, give both the same group (`chgrp -R` + `chmod g+rwX`, then set `PGID` below to that group's GID as seen inside the container). Upstream's idmap alternative: `documentation/deployment/unified.md` → *LXC Configuration*.
 
 **2A.5 Environment** — container → **Options → Environment** (or `pct set 120 --env …`):
 
@@ -101,7 +102,7 @@ PUBLIC_URL=http://<container-ip>:3030
 
 Optional: `PUID`/`PGID` to run the app as another user (see 2A.4); `BUNDLED_PROWLARR=false` to use an external Prowlarr.
 
-Prowlarr's data (indexers, settings) lives in `/app/config/prowlarr`, so it is on the config mount and survives updates. Its version is pinned in the image and updates with it.
+Prowlarr's data (indexers, settings) lives in `/app/config/prowlarr`, inside the container. Its version is pinned in the image.
 
 **2A.6 Start and check:**
 
@@ -222,17 +223,19 @@ If something is stuck: **Admin → Logs** (per-job logs), or the container conso
 
 ## 6. Updating
 
-**LXC:** pull the new `sha-…` tag (2A.1) → stop the container → create a new one from the new template with the same mount points and environment (or restore the old config and change only the template) → start → delete the old one. Data lives on the mount points, so nothing is lost.
+**LXC:** not settled yet. Don't recreate the container from a new template: the data lives on its rootfs and would be lost. An in-place update from inside the container is planned. Until then, stay on the version you installed.
 
 **Docker:** `docker compose pull && docker compose up -d`.
 
 The image is rebuilt on every push to `main` of github.com/vht24531/ReadMeABook; tags: `latest`, `sha-<commit>`.
 
----
-
 ## 7. Backups
 
-Back up `/tank/appdata/rmab` (config incl. `.secrets`, pgdata). The secrets file encrypts stored API keys — without it they can't be read.
+**LXC:** everything except the audiobooks is in the container, so a normal Proxmox backup of CT 120 covers it (Datacenter → Backup, or `vzdump 120 --mode snapshot`). Exclude the media mount point from the backup (it is excluded by default unless you set `backup=1` on `mp0`). Take a snapshot before trying anything risky: `pct snapshot 120 before-change`.
+
+`/app/config/.secrets` must be in the backup: without it the stored API keys can't be decrypted.
+
+**Docker:** back up the `config`, `pgdata` and `redis` folders.
 
 ---
 
