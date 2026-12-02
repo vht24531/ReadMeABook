@@ -42,11 +42,15 @@ API: `GET/PUT /api/admin/settings/chapters`, `GET/POST /api/admin/requests/:id/c
 ## Measured on real books (1 core)
 | Book | Files | Result | Time |
 |---|---|---|---|
-| Project Hail Mary (16.2 h) | 30 MP3 | Audible fit, 32/32 breaks on a pause, 100% | 211 s |
-| The Martian (10.9 h, another edition: −354 s) | 1 MP3 | Audible fit 17% (non-Audible recording) → review / speech | 26 s fit |
+| Project Hail Mary (16.2 h) | 30 MP3 | Audible fit, 32/32 breaks on a pause, 100% → pushed to ABS, files untouched | 120–211 s |
+| Project Hail Mary, no Audible list | 30 MP3 | speech only: Chapter 1–30 + credits | 339 s |
+| The Martian (10.9 h, non-Audible recording, −354 s) | 1 MP3 | fit 17%; speech: spoken headings, chapters 2–26 (19/25), 76% → review | 367 s |
+| The Graveyard Book (7.7 h, −2470 s vs Audible) | 1 MP3 | speech 38% → review (only 5 spoken headings) | 195 s |
 
 ## Critical Issues
 - Decode is the cost: silencedetect ≈ 100 s per 16 h of MP3 on one core.
 - The Martian's Audible list has 144 log entries but the recording has pauses only at real chapters: the fit scores low and the list goes to review instead of being applied wrong.
+- Audible titles are matched only when their numbers agree with the speech ("Sol 10" never matches "Sol seven"); when Audible's titles fit worse than the spoken headings, the spoken headings win.
+- Books whose chapters are not announced (no "Chapter N" spoken) end up in review: there is no evidence to name them.
 
 ## Related: [chapter-merging.md](chapter-merging.md), [phase3/file-organization.md](../phase3/file-organization.md), [multi-library.md](multi-library.md)
