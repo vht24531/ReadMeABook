@@ -197,7 +197,7 @@ async function finishVerified(
 ): Promise<DeliveryJob> {
   const keep = await getKeepLocalCopy();
   await completeUploadedRequest(request, { itemId: item.id, libraryId, path: absPath, files: files.map((f) => ({ name: path.basename(f.name), size: f.size })) }, keep ? localFolder : null, logger);
-  let message = `in Audiobookshelf at ${absPath}`;
+  let message = absPath;
   if (!keep) {
     const removed = await removeLocalCopy(localFolder, files, logger);
     if (removed) message += '; local copy removed';

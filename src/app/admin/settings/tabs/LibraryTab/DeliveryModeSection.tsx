@@ -75,15 +75,15 @@ export function DeliveryModeSection() {
         {option('upload', 'Upload over the network', <>RMAB keeps the book in its own folder, uploads it to Audiobookshelf through its API (like Audiobookshelf&apos;s Upload page), checks every file arrived, then deletes its copy. No shared folder needed. The API key&apos;s user needs the <strong>Upload</strong> permission (and <strong>Delete</strong>, so deleting a request can remove the book).</>)}
       </div>
       {mode === 'upload' && (
-        <div className="space-y-3 pl-6">
+        <div className="space-y-3 ml-1.5 border-l-2 border-blue-100 dark:border-blue-900">
           {check && (
-            <p className={`text-sm ${check.ok ? 'text-gray-700 dark:text-gray-300' : 'text-red-600 dark:text-red-400'}`} data-testid="abs-delivery-check">
+            <p className={`pl-3 text-xs ${check.ok ? 'text-gray-700 dark:text-gray-300' : 'text-red-600 dark:text-red-400'}`} data-testid="abs-delivery-check">
               {check.ok
                 ? <>Books go to <code className="font-mono">{check.folder}/Author/Title</code> in Audiobookshelf.{check.canDelete ? '' : ' The API key has no Delete permission: deleting a request will keep the book in Audiobookshelf.'}</>
                 : check.error}
             </p>
           )}
-          <label className="flex items-start gap-2 cursor-pointer">
+          <label className="flex items-start gap-2 cursor-pointer pl-3">
             <input type="checkbox" className="mt-1" checked={keepLocal} onChange={(e) => { setResult(null); setKeepLocal(e.target.checked); }} />
             <span>
               <span className="block text-sm text-gray-900 dark:text-gray-100">Keep RMAB&apos;s copy after the upload</span>
