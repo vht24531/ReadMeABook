@@ -74,13 +74,13 @@ Proxmox runs the image as an *application container* (tech preview in Proxmox), 
 **3A.1 Pull the image.** Node → `local` storage → **CT Templates** → **Pull from OCI Registry**:
 
 ```
-ghcr.io/vht24531/readmeabook:sha-d6ea48d
+ghcr.io/vht24531/readmeabook:sha-662b479
 ```
 
 Or from the Proxmox shell:
 
 ```bash
-pvesh create /nodes/<node>/storage/local/oci-registry-pull --reference ghcr.io/vht24531/readmeabook:sha-d6ea48d
+pvesh create /nodes/<node>/storage/local/oci-registry-pull --reference ghcr.io/vht24531/readmeabook:sha-662b479
 pveam list local     # shows the template's exact name
 ```
 
@@ -91,7 +91,7 @@ installed in place (section 7); the template is only used once.
 
 ```bash
 systemd-run --unit=create-ct<ctid> --collect --wait \
-  pct create <ctid> local:vztmpl/readmeabook_sha-d6ea48d.tar \
+  pct create <ctid> local:vztmpl/readmeabook_sha-662b479.tar \
   --hostname readmeabook --unprivileged 1 \
   --cores 1 --memory 2048 --swap 1024 \
   --rootfs local-lvm:24 \
