@@ -68,4 +68,18 @@ describe('VersionBadge', () => {
     });
     expect(errorMock).toHaveBeenCalledWith('Failed to fetch version:', expect.any(Error));
   });
+
+  it('a fork build links to the fork\'s releases and skips the upstream update check', async () => {
+    process.env.NEXT_PUBLIC_APP_VERSION = '1.3.0-fork';
+    process.env.NEXT_PUBLIC_GIT_COMMIT = '662b479';
+    const fetchMock = vi.fn().mockResolvedValue({ json: async () => ({ version: '9.9.9' }) });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(<VersionBadge />);
+
+    const link = (await screen.findByText('v1.3.0-fork')).closest('a');
+    expect(link?.getAttribute('href')).toBe('https://github.com/vht24531/ReadMeABook/releases');
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(link?.getAttribute('data-update-available')).toBeNull();
+  });
 });

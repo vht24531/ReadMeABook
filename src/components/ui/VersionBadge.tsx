@@ -8,6 +8,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
 
 const GITHUB_REPO = 'kikootwo/ReadMeABook';
+/** Fork builds (version ends in "-fork") link to the fork's releases; updates come from there (System tab) */
+const FORK_REPO = 'vht24531/ReadMeABook';
+export const isForkBuild = (v: string | null) => !!v && /-fork$/.test(v);
 const REMOTE_PACKAGE_URL = `https://raw.githubusercontent.com/${GITHUB_REPO}/refs/heads/main/package.json`;
 const UPDATE_CHECK_INTERVAL = 6 * 60 * 60 * 1000; // 6 hours
 
@@ -71,7 +74,8 @@ export function VersionBadge({ compactAtLg = false }: VersionBadgeProps = {}) {
   }, []);
 
   const checkForUpdates = useCallback(() => {
-    if (!rawVersion || rawVersion === 'unknown') return;
+    // Fork builds: upstream's version number says nothing about the fork's releases
+    if (!rawVersion || rawVersion === 'unknown' || isForkBuild(rawVersion)) return;
 
     fetch(REMOTE_PACKAGE_URL)
       .then((res) => res.json())
@@ -99,9 +103,11 @@ export function VersionBadge({ compactAtLg = false }: VersionBadgeProps = {}) {
     return null;
   }
 
-  const releaseUrl = rawVersion && rawVersion !== 'unknown'
-    ? `https://github.com/${GITHUB_REPO}/releases/tag/v${rawVersion}`
-    : `https://github.com/${GITHUB_REPO}/releases`;
+  const releaseUrl = isForkBuild(rawVersion)
+    ? `https://github.com/${FORK_REPO}/releases`
+    : rawVersion && rawVersion !== 'unknown'
+      ? `https://github.com/${GITHUB_REPO}/releases/tag/v${rawVersion}`
+      : `https://github.com/${GITHUB_REPO}/releases`;
 
   const tooltipText = updateAvailable && latestVersion
     ? `${version}${commit ? ` (${commit})` : ''} — Update available: v${latestVersion}`
