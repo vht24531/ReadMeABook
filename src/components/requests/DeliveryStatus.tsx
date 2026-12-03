@@ -23,6 +23,32 @@ export interface DeliveryJobView {
 
 const mb = (n?: number) => `${Math.round((n ?? 0) / 1_048_576)} MB`;
 
+/**
+ * A downloaded book with no upload job yet: it is not in Audiobookshelf. Upload mode: the upload
+ * starts after chapters. Folder mode: Audiobookshelf has to find it in the shared folder; if that
+ * folder isn't shared, it never will (admins get the hint).
+ */
+export function DeliveryPending({ mode, chaptersRunning, isAdmin }: { mode: 'upload' | 'folder'; chaptersRunning: boolean; isAdmin: boolean }) {
+  if (mode === 'upload') {
+    return (
+      <div className="text-xs text-blue-700 dark:text-blue-300" data-testid="delivery-status" data-state="pending">
+        Not in Audiobookshelf yet: {chaptersRunning ? 'uploads once the chapters are done' : 'waiting to upload'}
+      </div>
+    );
+  }
+  return (
+    <div className="text-xs text-amber-700 dark:text-amber-300" data-testid="delivery-status" data-state="folder">
+      Not in Audiobookshelf yet: waiting for Audiobookshelf to find it in the library folder
+      {isAdmin && (
+        <span className="block text-gray-500 dark:text-gray-400">
+          Delivery is set to <em>Shared folder</em>. Without a folder shared with Audiobookshelf, switch to
+          {' '}<a href="/admin/settings?tab=library" className="underline">Upload over the network</a> (Settings → Audiobookshelf); waiting books are uploaded then.
+        </span>
+      )}
+    </div>
+  );
+}
+
 export function DeliveryStatus({ requestId, job, isAdmin, onChanged }: { requestId: string; job: DeliveryJobView | null | undefined; isAdmin: boolean; onChanged?: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

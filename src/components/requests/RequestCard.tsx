@@ -17,11 +17,11 @@ import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import { COMPLETED_STATUSES, CANCELLABLE_STATUSES, requestPhase } from '@/lib/constants/request-statuses';
 import { cancelConfirmText } from '@/lib/utils/cancel-confirm-text';
 import { useAuth } from '@/contexts/AuthContext';
-import { useExplicitMarkEnabled } from '@/lib/hooks/useExplicitMark';
+import { useAbsDeliveryMode, useExplicitMarkEnabled } from '@/lib/hooks/useExplicitMark';
 import { RequestExplicitControl } from './ExplicitCheckbox';
 import { useTargetLibraries } from '@/components/audiobooks/TargetLibraryPicker';
 import { ChapterStatus, type ChapterJobView } from './ChapterStatus';
-import { DeliveryStatus, type DeliveryJobView } from './DeliveryStatus';
+import { DeliveryPending, DeliveryStatus, type DeliveryJobView } from './DeliveryStatus';
 
 interface RequestCardProps {
   request: {
@@ -82,6 +82,10 @@ export function RequestCard({ request, showActions = true, onChanged }: RequestC
   const { user } = useAuth();
   // Explicit mark (#542): Audiobookshelf with the setting on, audiobook requests, not on denied ones (never delivered)
   const showExplicit = useExplicitMarkEnabled() && !isEbook && request.status !== 'denied';
+  // Upload delivery (fork): a downloaded book is not finished until it is in Audiobookshelf
+  const absDelivery = useAbsDeliveryMode();
+  // "Completed" only once the book is in Audiobookshelf (available, or a confirmed upload)
+  const notInAbsYet = !!absDelivery && !isEbook && request.status === 'downloaded' && request.deliveryJob?.state !== 'done';
   // Processing says what it is doing; its bar shows only while chapters merge (#216)
   const phase = requestPhase(request.status, request.progress);
   const barPercent = phase ? phase.percent : isActive && request.progress > 0 ? request.progress : null;
@@ -281,7 +285,7 @@ export function RequestCard({ request, showActions = true, onChanged }: RequestC
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pt-2 border-t border-gray-200 dark:border-gray-700">
             <div className="text-xs text-gray-500 dark:text-gray-500">
               {request.completedAt
-                ? `Completed ${formatDate(request.completedAt)}`
+                ? `${notInAbsYet ? 'Downloaded' : 'Completed'} ${formatDate(request.completedAt)}`
                 : `Requested ${formatDate(request.createdAt)}`}
               {targetLibraryName && (
                 <span data-testid="request-target-library"> · {targetLibraryName}</span>
@@ -289,6 +293,15 @@ export function RequestCard({ request, showActions = true, onChanged }: RequestC
               {request.type !== 'ebook' && request.deliveryJob && (
                 <div className="mt-1">
                   <DeliveryStatus requestId={request.id} job={request.deliveryJob} isAdmin={user?.role === 'admin'} onChanged={onChanged} />
+                </div>
+              )}
+              {request.type !== 'ebook' && !request.deliveryJob && request.status === 'downloaded' && absDelivery && (
+                <div className="mt-1">
+                  <DeliveryPending
+                    mode={absDelivery}
+                    chaptersRunning={!!request.chapterJob && ['queued', 'running'].includes(request.chapterJob.state) && !request.chapterJob.step?.startsWith('ready')}
+                    isAdmin={user?.role === 'admin'}
+                  />
                 </div>
               )}
               {request.type !== 'ebook' && (request.chapterJob || (user?.role === 'admin' && ['downloaded', 'available'].includes(request.status))) && (

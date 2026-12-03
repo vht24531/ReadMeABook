@@ -232,7 +232,7 @@ async function finish(
 ): Promise<StoredChapterJob> {
   const applied = [...new Set([...(base.applied ?? []), ...res.applied])];
   if (res.waitForAbs && (payload.waits ?? 0) < MAX_ABS_WAITS) {
-    const job = { ...base, applied, state: 'queued' as const, step: 'Waiting for the Audiobookshelf item', message: res.messages.join('; ') || undefined };
+    const job = { ...base, applied, state: 'queued' as const, step: 'ready, set in Audiobookshelf once the book is there', message: res.messages.join('; ') || undefined };
     await saveChapterJob(requestId, job);
     const { getJobQueueService } = await import('@/lib/services/job-queue.service');
     await getJobQueueService().addGenerateChaptersJob(requestId, 'import', (payload.waits ?? 0) + 1, ABS_WAIT_MS);

@@ -16,6 +16,7 @@ import { getSchedulerService } from '@/lib/services/scheduler.service';
 import { RMABLogger } from '@/lib/utils/logger';
 import { toSavedIndexerConfig, type IndexerConfigInput } from '@/lib/utils/indexer-config';
 import { readJsonBody } from '@/lib/utils/request-body';
+import { DELIVERY_MODE_KEY } from '@/lib/services/audiobookshelf/delivery-settings';
 import { resolveSetupCategories, withSetupCategory } from '@/lib/services/setup-download-categories';
 
 const logger = RMABLogger.create('API.Setup.Complete');
@@ -314,6 +315,14 @@ export async function POST(request: NextRequest) {
         where: { key: 'audiobookshelf.trigger_scan_after_import' },
         update: { value: audiobookshelf.trigger_scan_after_import === true ? 'true' : 'false' },
         create: { key: 'audiobookshelf.trigger_scan_after_import', value: audiobookshelf.trigger_scan_after_import === true ? 'true' : 'false' },
+      });
+
+      // Upload delivery (fork): a new install sends books to Audiobookshelf over its API; the shared
+      // folder mode needs a mount most installs don't have. An existing choice is kept.
+      await prisma.configuration.upsert({
+        where: { key: DELIVERY_MODE_KEY },
+        update: {},
+        create: { key: DELIVERY_MODE_KEY, value: 'upload' },
       });
 
       // OIDC configuration (if enabled)

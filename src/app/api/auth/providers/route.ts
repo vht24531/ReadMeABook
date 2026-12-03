@@ -11,6 +11,7 @@ import { RMABLogger } from '@/lib/utils/logger';
 import { EXPLICIT_MARK_SETTING_KEY } from '@/lib/constants/explicit-mark';
 import { EXTRA_LIBRARIES_KEY, parseExtraLibraries } from '@/lib/services/library/target-libraries';
 import { CHAPTER_SETTING_KEYS } from '@/lib/chapters/settings';
+import { DELIVERY_MODE_KEY } from '@/lib/services/audiobookshelf/delivery-settings';
 
 const logger = RMABLogger.create('API.Auth.Providers');
 
@@ -58,6 +59,8 @@ export async function GET() {
         hasExtraLibraries: parseExtraLibraries(await configService.get(EXTRA_LIBRARIES_KEY)).length > 0,
         // Chapters (fork): when off, admins get a per-request "Generate chapters" box
         chaptersAutomatic: ((await configService.get(CHAPTER_SETTING_KEYS.mode)) ?? 'off') !== 'off',
+        // Upload delivery (fork): request cards say when a downloaded book is not in Audiobookshelf yet
+        absDelivery: (await configService.get(DELIVERY_MODE_KEY)) === 'upload' ? 'upload' : 'folder',
         providers,
         registrationEnabled: localLoginEnabled && registrationEnabled,
         hasLocalUsers,

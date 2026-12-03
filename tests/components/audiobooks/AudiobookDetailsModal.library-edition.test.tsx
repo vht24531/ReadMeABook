@@ -26,7 +26,7 @@ const importProps = vi.hoisted(() => [] as Record<string, unknown>[]);
 
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: user.value }) }));
 vi.mock('@/contexts/PreferencesContext', () => ({ usePreferences: () => ({ squareCovers: false }) }));
-vi.mock('@/lib/hooks/useExplicitMark', () => ({ useExplicitMarkEnabled: () => false, useSetExplicit: () => ({ setExplicit: vi.fn() }) }));
+vi.mock('@/lib/hooks/useExplicitMark', () => ({ useExplicitMarkEnabled: () => false, useChapterChoiceEnabled: () => false, useAbsDeliveryMode: () => null, useSetExplicit: () => ({ setExplicit: vi.fn() }) }));
 vi.mock('@/lib/hooks/useAudiobooks', () => ({
   useAudiobookDetails: (...args: [string | null, unknown?]) => {
     const [asin] = args;

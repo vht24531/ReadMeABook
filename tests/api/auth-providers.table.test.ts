@@ -72,6 +72,7 @@ function expected(c: Case) {
     oidcProviderName: c.oidc ? 'Authentik' : null,
     hasExtraLibraries: false, // multi-library (fork): no extra libraries configured
     chaptersAutomatic: false, // chapters (fork): automatic generation off by default
+    absDelivery: 'folder', // upload delivery (fork): unset = folder
     ...common,
   };
 }

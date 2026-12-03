@@ -184,10 +184,15 @@ Open `http://<rmab-ip>:3030`.
 6. **Paths:** `/downloads` and `/media/audiobooks` (defaults). This is ReadMeABook's working folder.
 7. **BookDate** (optional) → **Review** → **Finish**.
 
-**Enable uploads** (the wizard starts in shared-folder mode): Admin → Settings → **Audiobookshelf** →
-**How books reach Audiobookshelf** → **Upload over the network** → **Save delivery setting**. The
-page shows the target path (e.g. *Books go to `/audiobooks/Author/Title` in Audiobookshelf*) and
-refuses to save if the API key lacks the Upload permission.
+**Check the delivery mode:** Admin → Settings → **Audiobookshelf** → **How books reach
+Audiobookshelf** should be **Upload over the network** (the default for new installs). The page shows
+the target path (e.g. *Books go to `/audiobooks/Author/Title` in Audiobookshelf*) and refuses to save
+if the API key lacks the Upload permission.
+
+Installs set up before this default (older images) start in *Shared folder* mode: without a shared
+folder, books then stay in ReadMeABook and never reach Audiobookshelf (the request card says
+*Not in Audiobookshelf yet*). Switch to **Upload over the network** and save; books already
+downloaded are uploaded right away.
 
 ---
 
@@ -202,8 +207,10 @@ Audiobookshelf tab → **How books reach Audiobookshelf**.
 | Mode | **Upload over the network** |
 | Keep ReadMeABook's copy after the upload | off |
 
-Request cards show *Uploading to Audiobookshelf: 45% (380 MB of 840 MB)* → *Waiting for
-Audiobookshelf to add it* → **In Audiobookshelf ✓**.
+A request is finished only when the book is in Audiobookshelf. Until then the card shows
+*Downloaded …* (not *Completed*) and the delivery line: *Not in Audiobookshelf yet: uploads once the
+chapters are done* → *Uploading to Audiobookshelf: 45% (380 MB of 840 MB)* → *waiting for
+Audiobookshelf to add it* → **In Audiobookshelf ✓**, and the request becomes **Available**.
 
 Behaviour:
 - Target folder: `<library folder>/<Author>/<Title ASIN>` (from the path template).

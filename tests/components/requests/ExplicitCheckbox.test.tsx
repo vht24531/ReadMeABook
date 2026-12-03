@@ -20,6 +20,8 @@ const toastMock = vi.hoisted(() => ({ warning: vi.fn(), error: vi.fn(), success:
 
 vi.mock('@/lib/hooks/useExplicitMark', () => ({
   useExplicitMarkEnabled: () => state.enabled,
+  useAbsDeliveryMode: () => null,
+  useChapterChoiceEnabled: () => false,
   useSetExplicit: () => ({ setExplicit: setExplicitMock, isLoading: false }),
 }));
 vi.mock('@/components/ui/Toast', () => ({ useToast: () => toastMock }));

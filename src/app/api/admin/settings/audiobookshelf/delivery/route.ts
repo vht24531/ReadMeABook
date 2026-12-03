@@ -14,6 +14,8 @@ import { getConfigService } from '@/lib/services/config.service';
 import { DELIVERY_KEEP_LOCAL_KEY, DELIVERY_MODE_KEY, getDeliveryMode, getKeepLocalCopy } from '@/lib/services/audiobookshelf/delivery-settings';
 import { getAbsKeyPermissions, getAbsLibrary } from '@/lib/services/audiobookshelf/upload';
 import { readJsonBody } from '@/lib/utils/request-body';
+import { prisma } from '@/lib/db';
+import { queueUploadDelivery } from '@/lib/services/audiobookshelf/delivery-queue';
 import { RMABLogger } from '@/lib/utils/logger';
 
 const logger = RMABLogger.create('API.Admin.AbsDelivery');
@@ -37,6 +39,27 @@ async function check(): Promise<Check> {
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : String(error) };
   }
+}
+
+/** Downloaded audiobooks with a local copy, never uploaded and not linked to an Audiobookshelf item */
+async function queuePendingUploads(): Promise<number> {
+  const pending = await prisma.request.findMany({
+    where: {
+      deletedAt: null,
+      type: 'audiobook',
+      status: 'downloaded',
+      audiobook: { filePath: { not: null }, absItemId: null },
+    },
+    select: { id: true, deliveryJob: true, audiobook: { select: { absUpload: true } } },
+    take: 200,
+  }).catch(() => []);
+  let queued = 0;
+  for (const r of pending) {
+    if (r.deliveryJob || r.audiobook.absUpload) continue;
+    if (await queueUploadDelivery(r.id, logger)) queued++;
+  }
+  if (queued) logger.info(`Queued ${queued} downloaded book(s) for upload`);
+  return queued;
 }
 
 export async function GET(request: NextRequest) {
@@ -68,7 +91,9 @@ export async function PUT(request: NextRequest) {
         ...(keepLocal !== undefined ? [{ key: DELIVERY_KEEP_LOCAL_KEY, value: String(keepLocal) }] : []),
       ]);
       logger.info(`Audiobookshelf delivery: ${mode}${keepLocal !== undefined ? `, keep local copy ${keepLocal}` : ''}`);
-      return NextResponse.json({ success: true, mode, keepLocal: keepLocal ?? (await getKeepLocalCopy()), ...(result ? { check: result } : {}) });
+      // Books imported while uploads were off and not in Audiobookshelf yet go up now
+      const queued = mode === 'upload' ? await queuePendingUploads() : 0;
+      return NextResponse.json({ success: true, mode, keepLocal: keepLocal ?? (await getKeepLocalCopy()), queued, ...(result ? { check: result } : {}) });
     });
   });
 }
