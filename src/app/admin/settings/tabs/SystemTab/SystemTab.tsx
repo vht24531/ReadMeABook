@@ -189,7 +189,7 @@ export function SystemTab() {
       <div>
         <h2 className="text-xl font-semibold text-gray-900 dark:text-gray-100">Version and updates</h2>
         <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
-          Updates come from the fork&apos;s releases on{' '}
+          Updates come from the fork&apos;s release builds on{' '}
           <a className="text-blue-600 dark:text-blue-400 hover:underline" href={`https://github.com/${info?.repo ?? 'vht24531/ReadMeABook'}/releases`} target="_blank" rel="noreferrer">GitHub</a>.
           The update replaces the program files inside this container and restarts ReadMeABook; your settings, requests and
           downloads stay. The database is backed up first, and if the new version doesn&apos;t start, the old one is put back.
