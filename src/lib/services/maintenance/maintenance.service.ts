@@ -73,6 +73,16 @@ async function readJson<T>(file: string): Promise<T | null> {
   }
 }
 
+/** Docker loses an in-place update when the container is recreated from its image */
+export async function runningInDocker(): Promise<boolean> {
+  try {
+    await fs.access(process.env.RMAB_DOCKERENV || '/.dockerenv');
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export async function getInstalledBuild(): Promise<BuildInfo | null> {
   return readJson<BuildInfo>(BUILD_MANIFEST);
 }

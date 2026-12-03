@@ -17,6 +17,7 @@
  *   rmab-maint status | update [tag] | rollback | backup <file.tar.gz> | restore <file.tar.gz>
  */
 'use strict';
+/* eslint-disable @typescript-eslint/no-require-imports -- plain Node script run as root, outside the Next build */
 
 const fs = require('fs');
 const path = require('path');
@@ -354,7 +355,13 @@ function run(cmd, args, opts = {}) {
 }
 
 function supervisor(...args) {
-  return run('supervisorctl', ['-c', SUPERVISOR_CONF, ...args]);
+  const r = spawnSync('supervisorctl', ['-c', SUPERVISOR_CONF, ...args], { encoding: 'utf8' });
+  const out = `${r.stdout || ''}${r.stderr || ''}`;
+  // "already started" / "not running" are the state we asked for, not a failure
+  const bad = out.split('\n').filter((l) => /ERROR|refused|no such/i.test(l) && !/already started|not running/i.test(l));
+  if (r.status !== 0 && bad.length) throw new Error(`supervisorctl ${args.join(' ')}: ${bad.join(' | ').trim()}`);
+  if (r.error) throw r.error;
+  return out;
 }
 
 // ---------------------------------------------------------------------------------------------

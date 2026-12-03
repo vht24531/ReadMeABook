@@ -30,6 +30,7 @@ interface Info {
   latestError: string | null;
   updateAvailable: boolean;
   helper: { available: boolean };
+  docker?: boolean;
   status: Status;
 }
 
@@ -48,106 +49,95 @@ const STEP_LABEL: Record<string, string> = {
 const short = (c?: string) => (c ? c.slice(0, 7) : 'unknown');
 const day = (d?: string) => (d && !Number.isNaN(Date.parse(d)) ? new Date(d).toLocaleString() : 'unknown date');
 
+type Pending = null | 'update' | 'rollback' | 'backup' | 'restore';
+
+async function errorText(res: Response) {
+  return ((await res.json().catch(() => ({}))) as { error?: string }).error || `HTTP ${res.status}`;
+}
+
+async function downloadBackup() {
+  const res = await fetchWithAuth('/api/admin/system/backup?download=1');
+  if (!res.ok) throw new Error(await errorText(res));
+  const blob = await res.blob();
+  const name = /filename="([^"]+)"/.exec(res.headers.get('content-disposition') || '')?.[1] || 'readmeabook-backup.tar.gz';
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
 export function SystemTab() {
   const [info, setInfo] = useState<Info | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  /** The task this page started and is waiting for */
+  const [pending, setPending] = useState<Pending>(null);
   const [confirm, setConfirm] = useState<null | 'update' | 'rollback' | 'restore'>(null);
   const [restoreFile, setRestoreFile] = useState<File | null>(null);
   const [uploadPct, setUploadPct] = useState<number | null>(null);
   const [offline, setOffline] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
-  const pendingBackup = useRef(false);
+  const pendingRef = useRef<Pending>(null);
+  const latestRef = useRef<Pick<Info, 'latest' | 'latestError' | 'updateAvailable'> | null>(null);
 
+  const finish = useCallback((message?: string) => {
+    pendingRef.current = null;
+    setPending(null);
+    if (message) setError(message);
+  }, []);
+
+  /** Loads the status; on a finished task this page waits for, completes it (download, refresh) */
   const load = useCallback(async (check: boolean) => {
     try {
       const res = await fetchWithAuth(`/api/admin/system/update${check ? '' : '?check=0'}`);
-      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `HTTP ${res.status}`);
-      const data = (await res.json()) as Info;
+      if (!res.ok) throw new Error(await errorText(res));
+      let data = (await res.json()) as Info;
+      if (check) latestRef.current = { latest: data.latest, latestError: data.latestError, updateAvailable: data.updateAvailable };
+      else if (latestRef.current) data = { ...data, ...latestRef.current, updateAvailable: latestRef.current.latest ? data.updateAvailable : latestRef.current.updateAvailable };
       setOffline(false);
-      setInfo((prev) => (check || !prev ? data : { ...data, latest: prev.latest, latestError: prev.latestError, updateAvailable: prev.latest ? data.updateAvailable : prev.updateAvailable }));
-      return data;
+      setInfo(data);
+
+      const wait = pendingRef.current;
+      const st = data.status;
+      if (wait && st.action === wait && st.state !== 'running') {
+        if (st.state === 'failed') finish();
+        else if (wait === 'backup') {
+          try { await downloadBackup(); finish(); } catch (e) { finish(e instanceof Error ? e.message : String(e)); }
+        } else {
+          finish();
+          if (wait === 'update' || wait === 'rollback') void load(true);
+        }
+      }
     } catch (e) {
-      // While the app restarts during an update it doesn't answer: keep polling
+      // While ReadMeABook restarts during an update it doesn't answer: keep polling
       setOffline(true);
-      if (!info) setError(e instanceof Error ? e.message : String(e));
-      return null;
+      setError((prev) => prev ?? (pendingRef.current ? null : e instanceof Error ? e.message : String(e)));
     }
-  }, [info]);
+  }, [finish]);
 
   useEffect(() => {
-    void load(true);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    const t = setTimeout(() => void load(true), 0);
+    return () => clearTimeout(t);
+  }, [load]);
 
-  const running = info?.status.state === 'running' || offline || busy;
+  const running = info?.status.state === 'running' || offline || pending !== null;
   useEffect(() => {
     if (!running) return;
     const t = setInterval(() => void load(false), 2000);
     return () => clearInterval(t);
   }, [running, load]);
 
-  // A backup the user asked for: download it as soon as the helper has it ready
-  useEffect(() => {
-    if (pendingBackup.current && info?.status.action === 'backup' && info.status.state === 'done') {
-      pendingBackup.current = false;
-      void download();
-    }
-    // A finished update/rollback: refresh the version and the GitHub check
-    if (info?.status.state === 'done' && (info.status.action === 'update' || info.status.action === 'rollback') && busy) {
-      setBusy(false);
-      void load(true);
-    }
-    if (info?.status.state === 'failed' && busy) setBusy(false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [info?.status.state, info?.status.action]);
-
-  async function post(url: string, body?: object) {
+  async function begin(what: Exclude<Pending, null>, url: string, body?: object) {
     setError(null);
-    const res = await fetchWithAuth(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
-    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `HTTP ${res.status}`);
-  }
-
-  async function start(action: 'update' | 'rollback') {
     setConfirm(null);
+    pendingRef.current = what;
+    setPending(what);
     try {
-      setBusy(true);
-      await post('/api/admin/system/update', { action });
+      const res = await fetchWithAuth(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+      if (!res.ok) throw new Error(await errorText(res));
       await load(false);
     } catch (e) {
-      setBusy(false);
-      setError(e instanceof Error ? e.message : String(e));
-    }
-  }
-
-  async function backup() {
-    try {
-      pendingBackup.current = true;
-      setBusy(true);
-      await post('/api/admin/system/backup');
-      await load(false);
-    } catch (e) {
-      pendingBackup.current = false;
-      setBusy(false);
-      setError(e instanceof Error ? e.message : String(e));
-    }
-  }
-
-  async function download() {
-    try {
-      const res = await fetchWithAuth('/api/admin/system/backup?download=1');
-      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `HTTP ${res.status}`);
-      const blob = await res.blob();
-      const name = /filename="([^"]+)"/.exec(res.headers.get('content-disposition') || '')?.[1] || 'readmeabook-backup.tar.gz';
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = name;
-      a.click();
-      URL.revokeObjectURL(a.href);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setBusy(false);
+      finish(e instanceof Error ? e.message : String(e));
     }
   }
 
@@ -157,7 +147,8 @@ export function SystemTab() {
     setConfirm(null);
     if (!file) return;
     setError(null);
-    setBusy(true);
+    pendingRef.current = 'restore';
+    setPending('restore');
     setUploadPct(0);
     const xhr = new XMLHttpRequest();
     xhr.open('PUT', '/api/admin/system/backup');
@@ -172,11 +163,12 @@ export function SystemTab() {
         if (fileInput.current) fileInput.current.value = '';
         void load(false);
       } else {
-        setBusy(false);
-        try { setError(JSON.parse(xhr.responseText).error); } catch { setError(`Upload failed (HTTP ${xhr.status})`); }
+        let message = `Upload failed (HTTP ${xhr.status})`;
+        try { message = JSON.parse(xhr.responseText).error || message; } catch { /* keep */ }
+        finish(message);
       }
     };
-    xhr.onerror = () => { setUploadPct(null); setBusy(false); setError('Upload failed (network error)'); };
+    xhr.onerror = () => { setUploadPct(null); finish('Upload failed (network error)'); };
     xhr.send(file);
   }
 
@@ -236,10 +228,17 @@ export function SystemTab() {
         </div>
       )}
 
+      {info?.docker && (
+        <div className="p-3 rounded-lg bg-amber-50 dark:bg-amber-900/20 text-amber-800 dark:text-amber-200 text-sm">
+          This runs in Docker: update by pulling the new image (<code>docker compose pull &amp;&amp; docker compose up -d</code>).
+          An update from here is lost when the container is recreated from its image.
+        </div>
+      )}
+
       {info && !running && (
         <div className="flex flex-wrap items-center gap-3">
           {info.updateAvailable ? (
-            <Button variant="primary" disabled={!helperOk} onClick={() => setConfirm('update')}>Update to {short(info.latest?.commit)}</Button>
+            <Button variant="primary" disabled={!helperOk} onClick={() => setConfirm('update')} data-testid="update-button">Update to {short(info.latest?.commit)}</Button>
           ) : (
             <span className="text-sm text-green-700 dark:text-green-400">{info.latest ? '✓ Up to date' : ''}</span>
           )}
@@ -292,8 +291,8 @@ export function SystemTab() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <Button variant="outline" disabled={!helperOk || running} onClick={() => void backup()}>
-            {busy && pendingBackup.current ? 'Creating backup…' : 'Download backup'}
+          <Button variant="outline" disabled={!helperOk || running} onClick={() => void begin('backup', '/api/admin/system/backup')}>
+            {pending === 'backup' ? 'Creating backup…' : 'Download backup'}
           </Button>
         </div>
         <div className="flex flex-wrap items-center gap-3">
@@ -314,7 +313,7 @@ export function SystemTab() {
       <ConfirmDialog
         isOpen={confirm === 'update'}
         onCancel={() => setConfirm(null)}
-        onConfirm={() => void start('update')}
+        onConfirm={() => void begin('update', '/api/admin/system/update', { action: 'update' })}
         title="Update ReadMeABook?"
         message={`ReadMeABook restarts with ${short(info?.latest?.commit)} and is unavailable for a minute or two. Running downloads continue afterwards.`}
         confirmLabel="Update"
@@ -323,7 +322,7 @@ export function SystemTab() {
       <ConfirmDialog
         isOpen={confirm === 'rollback'}
         onCancel={() => setConfirm(null)}
-        onConfirm={() => void start('rollback')}
+        onConfirm={() => void begin('rollback', '/api/admin/system/update', { action: 'rollback' })}
         title="Go back to the previous version?"
         message="The previous version comes back with the database as it was right before the update. Changes since the update (new requests, settings) are lost."
         confirmLabel="Go back"

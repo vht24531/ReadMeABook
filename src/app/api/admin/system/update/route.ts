@@ -14,7 +14,7 @@ import { requireAuth, requireAdmin, AuthenticatedRequest } from '@/lib/middlewar
 import { readJsonBody } from '@/lib/utils/request-body';
 import { RMABLogger } from '@/lib/utils/logger';
 import {
-  MaintenanceError, UPDATE_REPO, getHelperStatus, getInstalledBuild, getLatestRelease, helperAlive, isNewer, requestAction,
+  MaintenanceError, UPDATE_REPO, getHelperStatus, getInstalledBuild, getLatestRelease, helperAlive, isNewer, requestAction, runningInDocker,
 } from '@/lib/services/maintenance/maintenance.service';
 
 const logger = RMABLogger.create('API.Admin.SystemUpdate');
@@ -23,7 +23,7 @@ export async function GET(request: NextRequest) {
   return requireAuth(request, async (req: AuthenticatedRequest) => {
     return requireAdmin(req, async () => {
       const check = request.nextUrl.searchParams.get('check') !== '0';
-      const [installed, status] = await Promise.all([getInstalledBuild(), getHelperStatus()]);
+      const [installed, status, docker] = await Promise.all([getInstalledBuild(), getHelperStatus(), runningInDocker()]);
       let latest = null;
       let latestError: string | null = null;
       if (check) {
@@ -40,6 +40,7 @@ export async function GET(request: NextRequest) {
         latestError,
         updateAvailable: isNewer(installed, latest),
         helper: { available: helperAlive(status) },
+        docker,
         status,
       });
     });
