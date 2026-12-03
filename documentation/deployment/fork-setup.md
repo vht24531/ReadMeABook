@@ -54,13 +54,13 @@ runs the image's own entrypoint, no Docker involved.
 **2A.1 Pull the image** — Datacenter → your node → `local` storage → **CT Templates** → **Pull from OCI Registry**:
 
 ```
-ghcr.io/vht24531/readmeabook:sha-3d8cad7
+ghcr.io/vht24531/readmeabook:sha-d6ea48d
 ```
 
-Current version: `sha-3d8cad7` (Dec 3, 2026; same as `latest`). Use a `sha-…` tag, not `latest`: the template is a snapshot, so the tag tells you which version you started with. Later versions come in through the Update button (section 6). Shell alternative:
+Current version: `sha-d6ea48d` (Dec 3, 2026, Proxmox PATH fix; same as `latest`). Use a `sha-…` tag, not `latest`: the template is a snapshot, so the tag tells you which version you started with. Later versions come in through the Update button (section 6). Shell alternative:
 
 ```bash
-pvesh create /nodes/<node>/storage/local/oci-registry-pull --reference ghcr.io/vht24531/readmeabook:sha-3d8cad7
+pvesh create /nodes/<node>/storage/local/oci-registry-pull --reference ghcr.io/vht24531/readmeabook:sha-d6ea48d
 pveam list local     # note the template's exact name
 ```
 
@@ -69,7 +69,7 @@ Give it a fixed IP (your own address and gateway), so `PUBLIC_URL` can be set be
 
 ```bash
 systemd-run --unit=create-ct120 --collect --wait \
-  pct create 120 local:vztmpl/readmeabook_sha-3d8cad7.tar \
+  pct create 120 local:vztmpl/readmeabook_sha-d6ea48d.tar \
   --hostname readmeabook --unprivileged 1 \
   --cores 1 --memory 2048 --swap 1024 \
   --rootfs local-lvm:24 \
