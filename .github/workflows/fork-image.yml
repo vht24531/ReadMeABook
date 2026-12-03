@@ -102,6 +102,31 @@ jobs:
             GIT_COMMIT=${{ steps.version.outputs.git_commit }}
             BUILD_DATE=${{ steps.version.outputs.build_date }}
 
+      - name: Build update assets (in-place updates)
+        if: github.ref == 'refs/heads/main'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        env:
+          DOCKER_BUILD_RECORD_UPLOAD: false
+        with:
+          context: .
+          file: ./dockerfile.unified
+          target: release
+          platforms: linux/amd64
+          outputs: type=local,dest=release-assets
+          cache-from: type=gha,scope=fork-image
+          build-args: |
+            APP_VERSION=${{ steps.version.outputs.app_version }}
+            GIT_COMMIT=${{ steps.version.outputs.git_commit }}
+            BUILD_DATE=${{ steps.version.outputs.build_date }}
+
+      - name: Keep update assets for the release job
+        if: github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-assets
+          path: release-assets/
+          retention-days: 3
+
       - name: Summary
         run: |
           {
@@ -110,3 +135,43 @@ jobs:
             echo "${{ steps.meta.outputs.tags }}"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+
+  release:
+    # In-place update builds for the System tab (documentation/features/self-update.md).
+    # Tag build-YYYYMMDD-<commit>; the newest one is the repo's "latest release".
+    name: Publish update release
+    needs: image
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-assets
+          path: release-assets
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -eu
+          cd release-assets
+          ls -la
+          commit=$(jq -r .commit manifest.json)
+          build_date=$(jq -r .buildDate manifest.json)
+          app_version=$(jq -r .appVersion manifest.json)
+          tag="build-$(date -u -d "$build_date" +%Y%m%d)-${commit}"
+          subject=$(gh api "repos/$REPO/commits/$SHA" --jq '.commit.message' | head -n1)
+          {
+            echo "Image: \`ghcr.io/${REPO,,}:sha-${commit}\`"
+            echo
+            echo "Latest change: ${subject}"
+            echo
+            echo "Install from Admin → Settings → System → Update, or \`rmab-maint update\` in the container."
+            echo
+            echo "<!-- rmab-build {\"commit\":\"${commit}\",\"buildDate\":\"${build_date}\",\"appVersion\":\"${app_version}\"} -->"
+          } > notes.md
+          gh release create "$tag" -R "$REPO" --target "$SHA" --title "Build ${commit} ($(date -u -d "$build_date" +%Y-%m-%d))" --notes-file notes.md --latest \
+            manifest.json app.tar.gz prowlarr.tar.gz ffmpeg.tar.gz

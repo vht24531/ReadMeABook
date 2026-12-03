@@ -15,6 +15,12 @@ if [ -f /etc/environment ]; then
     set +a
 fi
 
+# Version of the installed files: an in-place update (rmab-maint) replaces /app but not the
+# image's APP_VERSION/GIT_COMMIT/BUILD_DATE environment, so the installed build manifest wins
+if [ -f /app/build-manifest.json ]; then
+    eval "$(node -e 'const m=require("/app/build-manifest.json");for(const[k,v]of[["APP_VERSION",m.appVersion],["GIT_COMMIT",m.commit],["BUILD_DATE",m.buildDate]])if(typeof v==="string"&&/^[\w.:+-]+$/.test(v))console.log(`export ${k}=${v}`)')" || true
+fi
+
 # Get PUID/PGID (default to node user's current IDs if not set)
 PUID=${PUID:-$(id -u node)}
 PGID=${PGID:-$(id -g node)}
