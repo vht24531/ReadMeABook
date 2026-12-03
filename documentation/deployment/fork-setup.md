@@ -64,15 +64,23 @@ pvesh create /nodes/<node>/storage/local/oci-registry-pull --reference ghcr.io/v
 pveam list local     # note the template's exact name
 ```
 
-**2A.2 Create the container** (CTID 120 as example; use the template name `pveam list local` showed):
+**2A.2 Create the container** (CTID 120 as example; use the template name `pveam list local` showed).
+Give it a fixed IP (your own address and gateway), so `PUBLIC_URL` can be set before the first start:
 
 ```bash
-pct create 120 local:vztmpl/readmeabook_sha-3d8cad7.tar \
+systemd-run --unit=create-ct120 --collect --wait \
+  pct create 120 local:vztmpl/readmeabook_sha-3d8cad7.tar \
   --hostname readmeabook --unprivileged 1 \
   --cores 1 --memory 2048 --swap 1024 \
   --rootfs local-lvm:24 \
-  --net0 name=eth0,bridge=vmbr0,ip=dhcp
+  --net0 name=eth0,bridge=vmbr0,ip=192.168.1.50/24,gw=192.168.1.1
 ```
+
+Unpacking takes a minute or two and ends with `TASK OK`. `systemd-run` keeps it running even if the
+browser shell closes; a plain `pct create` in the web console is killed when that console session ends,
+leaving a half-made container locked with "CT is locked (create)" (fix: `pct unlock 120; pct destroy 120`).
+The web UI's **Create CT** wizard (Template: the pulled image, Unprivileged on) also works.
+Keep **Unprivileged** on: Proxmox can't create privileged containers from OCI images.
 
 No mount points: everything lives **inside the container's own disk** (rootfs):
 
@@ -91,8 +99,11 @@ Size: the biggest book you expect × 2 (download + organized copy) × downloads 
 **2A.3 Environment** — container → **Options → Environment** (or `pct set 120 --env …`):
 
 ```
-PUBLIC_URL=http://<container-ip>:3030
+PUBLIC_URL=http://192.168.1.50:3030
 ```
+
+Set it before the first start (`pct set 120 --env PUBLIC_URL=http://192.168.1.50:3030`). It's read at
+start: if you change it later, restart the container.
 
 Optional: `BUNDLED_PROWLARR=false` to use an external Prowlarr.
 
