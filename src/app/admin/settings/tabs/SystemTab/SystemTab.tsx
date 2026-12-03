@@ -244,7 +244,7 @@ export function SystemTab() {
           )}
           <Button variant="outline" onClick={() => void load(true)}>Check again</Button>
           {st?.rollbackAvailable && (
-            <Button variant="ghost" disabled={!helperOk} onClick={() => setConfirm('rollback')}>Go back to the previous version</Button>
+            <Button variant="outline" disabled={!helperOk} onClick={() => setConfirm('rollback')}>Go back to the previous version</Button>
           )}
         </div>
       )}

@@ -8,12 +8,12 @@
  *                         a copy of what it replaces in /app/.update/before-restore.tar.gz.
  */
 
-import { promises as fs, createReadStream, createWriteStream } from 'fs';
+import { promises as fs, createReadStream } from 'fs';
 import { Readable } from 'stream';
-import { pipeline } from 'stream/promises';
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAuth, requireAdmin, AuthenticatedRequest } from '@/lib/middleware/auth';
 import { RMABLogger } from '@/lib/utils/logger';
+import { streamBodyToFile } from '@/lib/utils/request-body';
 import {
   BACKUP_FILE, MAINTENANCE_DIR, MAX_RESTORE_BYTES, MaintenanceError, RESTORE_FILE, getHelperStatus, helperAlive, requestAction,
 } from '@/lib/services/maintenance/maintenance.service';
@@ -72,28 +72,13 @@ export async function PUT(request: NextRequest) {
       const status = await getHelperStatus();
       if (!helperAlive(status)) return NextResponse.json({ error: 'The update helper is not running in this container' }, { status: 409 });
       if (status.state === 'running') return NextResponse.json({ error: `Another task is running (${status.action})` }, { status: 409 });
-      const declared = Number(request.headers.get('content-length'));
-      if (Number.isFinite(declared) && declared > MAX_RESTORE_BYTES) return NextResponse.json({ error: 'Backup file is too large' }, { status: 413 });
-      if (!request.body) return NextResponse.json({ error: 'Send the backup file as the request body' }, { status: 400 });
-
       await fs.mkdir(MAINTENANCE_DIR, { recursive: true });
       const tmp = `${RESTORE_FILE}.${process.pid}.upload`;
-      let bytes = 0;
-      let head: number[] = [];
+      const upload = await streamBodyToFile(request, tmp, MAX_RESTORE_BYTES);
+      if (!upload.ok) return NextResponse.json({ error: upload.status === 413 ? 'Backup file is too large' : upload.error }, { status: upload.status });
+      const bytes = upload.bytes;
       try {
-        await pipeline(
-          Readable.fromWeb(request.body as import('stream/web').ReadableStream<Uint8Array>),
-          async function* limit(source: AsyncIterable<Buffer>) {
-            for await (const chunk of source) {
-              if (head.length < 2) head = [...head, ...chunk.subarray(0, 2 - head.length)];
-              bytes += chunk.length;
-              if (bytes > MAX_RESTORE_BYTES) throw new MaintenanceError('Backup file is too large', 413);
-              yield chunk;
-            }
-          },
-          createWriteStream(tmp, { mode: 0o600 }),
-        );
-        if (bytes === 0 || head[0] !== GZIP_MAGIC[0] || head[1] !== GZIP_MAGIC[1]) throw new MaintenanceError('This is not a ReadMeABook backup (.tar.gz)');
+        if (bytes === 0 || upload.head[0] !== GZIP_MAGIC[0] || upload.head[1] !== GZIP_MAGIC[1]) throw new MaintenanceError('This is not a ReadMeABook backup (.tar.gz)');
         await fs.rename(tmp, RESTORE_FILE);
         await requestAction('restore');
       } catch (error) {

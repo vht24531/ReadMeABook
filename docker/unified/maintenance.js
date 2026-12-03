@@ -23,7 +23,6 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { execFileSync, spawnSync } = require('child_process');
-const { Readable } = require('stream');
 const { pipeline } = require('stream/promises');
 
 const HELPER_VERSION = 1;
@@ -40,7 +39,7 @@ const REPO = process.env.RMAB_UPDATE_REPO || 'vht24531/ReadMeABook';
 const API = (process.env.RMAB_UPDATE_API || 'https://api.github.com').replace(/\/+$/, '');
 const SUPERVISOR_CONF = '/etc/supervisor/conf.d/supervisord.conf';
 const APP_URL = process.env.RMAB_APP_URL || 'http://127.0.0.1:3030';
-const START_TIMEOUT_MS = Number(process.env.RMAB_UPDATE_START_TIMEOUT_MS) || 300_000;
+const START_TIMEOUT_MS = Number(process.env.RMAB_UPDATE_START_TIMEOUT_MS) || 240_000;
 
 const BACKUP_OUT = path.join(CHANNEL, 'backup.tar.gz');
 const RESTORE_IN = path.join(CHANNEL, 'restore.tar.gz');
@@ -384,21 +383,35 @@ async function getRelease(tag) {
   return { tag: rel.tag_name, assets, manifest };
 }
 
+/**
+ * Downloads with curl (follows GitHub's redirect to its asset storage, retries) and checks the
+ * sha256 and size afterwards. Node's fetch is avoided here: its stream can crash the whole process
+ * when a server closes the connection while the download waits on the disk (undici assertion).
+ */
 async function download(url, dest, expect, onBytes) {
-  const res = await fetch(url, { headers: { 'User-Agent': 'readmeabook-updater' }, redirect: 'follow', signal: AbortSignal.timeout(30 * 60_000) });
-  if (!res.ok || !res.body) throw new Error(`download ${path.basename(dest)}: HTTP ${res.status}`);
+  const { spawn } = require('child_process');
+  fs.rmSync(dest, { force: true });
+  const curl = spawn('curl', ['-fsSL', '--retry', '3', '--retry-delay', '5', '--connect-timeout', '30', '--max-time', '3600', '-o', dest, url], { stdio: ['ignore', 'ignore', 'pipe'] });
+  let stderr = '';
+  curl.stderr.on('data', (d) => { stderr = `${stderr}${d}`.slice(-500); });
+  let reported = 0;
+  const timer = setInterval(() => {
+    try {
+      const size = fs.statSync(dest).size;
+      if (size > reported) { onBytes(size - reported); reported = size; }
+    } catch { /* not created yet */ }
+  }, 1000);
+  const code = await new Promise((resolve) => curl.on('close', resolve));
+  clearInterval(timer);
+  if (code !== 0) throw new Error(`download ${expect.name} failed (curl ${code}): ${stderr.trim() || 'no details'}`);
+  fs.chmodSync(dest, 0o600);
+  const size = fs.statSync(dest).size;
+  if (size > reported) onBytes(size - reported);
+  if (size !== expect.size) throw new Error(`${expect.name}: size ${size} instead of ${expect.size}`);
   const hash = crypto.createHash('sha256');
-  let bytes = 0;
-  await pipeline(
-    Readable.fromWeb(res.body),
-    async function* count(source) {
-      for await (const chunk of source) { hash.update(chunk); bytes += chunk.length; onBytes(chunk.length); yield chunk; }
-    },
-    fs.createWriteStream(dest, { mode: 0o600 }),
-  );
+  await pipeline(fs.createReadStream(dest), hash);
   const got = hash.digest('hex');
   if (got !== expect.sha256) throw new Error(`${expect.name}: checksum mismatch (got ${got.slice(0, 12)}…, expected ${expect.sha256.slice(0, 12)}…)`);
-  if (bytes !== expect.size) throw new Error(`${expect.name}: size ${bytes} instead of ${expect.size}`);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -425,10 +438,34 @@ function migrateDatabase() {
 // App start check
 // ---------------------------------------------------------------------------------------------
 
+/** supervisord's state of the app program (RUNNING, STARTING, BACKOFF, FATAL, ...) */
+function appProgramState() {
+  const r = spawnSync('supervisorctl', ['-c', SUPERVISOR_CONF, 'status', 'app'], { encoding: 'utf8' });
+  return /^app\s+(\w+)/m.exec(r.stdout || '')?.[1] ?? null;
+}
+
+/** PIDs of running app-start.sh wrappers (a new one each time supervisord restarts the app) */
+function appWrapperPids() {
+  const pids = [];
+  for (const entry of fs.readdirSync('/proc')) {
+    if (!/^\d+$/.test(entry)) continue;
+    try {
+      if (fs.readFileSync(`/proc/${entry}/cmdline`, 'utf8').includes('/app/app-start.sh')) pids.push(entry);
+    } catch { /* gone */ }
+  }
+  return pids;
+}
+
 async function waitForApp(commit) {
   const deadline = Date.now() + START_TIMEOUT_MS;
   let last = 'not answering';
+  const wrappers = new Set();
   while (Date.now() < deadline) {
+    // A version that can't start crash-loops: supervisord starts a new app-start.sh each time.
+    // Give up after the third restart instead of waiting out the timeout.
+    if (appProgramState() === 'FATAL') throw new Error('ReadMeABook exits right after starting (see the container log)');
+    for (const pid of appWrapperPids()) wrappers.add(pid);
+    if (wrappers.size >= 4) throw new Error('ReadMeABook keeps exiting right after starting (see the container log)');
     try {
       const health = await fetch(`${APP_URL}/api/health`, { signal: AbortSignal.timeout(5000) });
       if (health.ok) {
@@ -437,7 +474,7 @@ async function waitForApp(commit) {
         last = `answers with version ${v.commit}`;
       } else last = `health HTTP ${health.status}`;
     } catch (e) { last = e.message; }
-    await new Promise((r) => setTimeout(r, 3000));
+    await new Promise((r) => setTimeout(r, 1000));
   }
   throw new Error(`ReadMeABook did not come back within ${Math.round(START_TIMEOUT_MS / 1000)} s (${last})`);
 }
@@ -740,6 +777,12 @@ function takeRequest() {
 }
 
 async function daemon() {
+  // A bug in a task must be visible on the System tab, not just a silent helper restart
+  process.on('uncaughtException', (error) => {
+    console.error('[Maintenance] crashed:', error);
+    try { setStatus({ state: 'failed', step: null, error: `The update helper crashed: ${error.message}` }); } catch { /* nothing more to do */ }
+    process.exit(1);
+  });
   ensureState();
   const cfg = fs.statSync(path.join(APP, 'config'));
   ensureOwnedDir(CHANNEL, cfg.uid, cfg.gid, 0o700);

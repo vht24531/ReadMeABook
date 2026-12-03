@@ -228,21 +228,64 @@ If something is stuck: **Admin → Logs** (per-job logs), or the container conso
 
 ## 6. Updating
 
-**LXC:** not settled yet. Don't recreate the container from a new template: the data lives on its rootfs
-and would be lost. An in-place update from inside the container is planned. Until then, stay on the
-version you installed.
+**LXC: Admin → Settings → System → Update.** It shows the installed build and the newest release on
+GitHub. **Update** downloads the new version (checksum-checked), backs up the database, replaces the
+program files inside the container and restarts ReadMeABook: about a minute, your data stays. If the
+new version doesn't start, the old one is put back automatically. **Go back to the previous version**
+undoes the last update. From the Proxmox shell instead: `pct exec 120 -- rmab-maint update`
+(`rmab-maint status`, `rmab-maint rollback`).
 
-**Docker:** `docker compose pull && docker compose up -d`.
+Take a Proxmox snapshot before updating if you like (`pct snapshot 120 before-update`); it's not required.
 
-The image is rebuilt on every push to `main` of github.com/vht24531/ReadMeABook; tags: `latest`, `sha-<commit>`.
+Never recreate the container from a newer template to update: the data lives on its disk.
+
+If the tab says a release **can't be installed in place** (it needs a newer Debian, Node.js or
+PostgreSQL), move to a new container once, as below.
+
+**Moving to a new container** (only for such releases):
+1. System → **Download backup** in the old container.
+2. Pull the new image and create a new container (section 2A) with the same IP or `PUBLIC_URL`.
+3. Don't run its setup wizard. Restore the backup from the Proxmox shell:
+   ```bash
+   pct push 121 readmeabook-backup-2026-12-03.tar.gz /tmp/backup.tar.gz
+   pct exec 121 -- rmab-maint restore /tmp/backup.tar.gz
+   ```
+   Everything comes back: settings, users, requests, stored API keys, Prowlarr indexers.
+4. Stop the old container; remove it when you're happy.
+
+**Docker:** `docker compose pull && docker compose up -d` (the System tab's button isn't for Docker:
+an update made there is lost when Docker recreates the container).
+
+Releases are built on every push to `main` of github.com/vht24531/ReadMeABook: image tags `latest` and
+`sha-<commit>`, and a GitHub release `build-<date>-<commit>` that the Update button installs.
+
+**Coming from `sha-f67d3c0` or older** (no System tab yet): those images have no updater, so move
+to a new container once by copying the data folders (same PostgreSQL version, so the database files
+can be copied as they are):
+1. Pull the new image and create the new container (section 2A), e.g. CT 121, and start it once so it
+   initializes, then stop it.
+2. Copy the old data over, with both containers stopped:
+   ```bash
+   pct stop 120; pct stop 121
+   pct mount 120; pct mount 121
+   rsync -aHAX --numeric-ids --delete /var/lib/lxc/120/rootfs/app/config/ /var/lib/lxc/121/rootfs/app/config/
+   rsync -aHAX --numeric-ids --delete /var/lib/lxc/120/rootfs/var/lib/postgresql/data/ /var/lib/lxc/121/rootfs/var/lib/postgresql/data/
+   pct unmount 120; pct unmount 121
+   pct start 121
+   ```
+3. Log in on 121 (same user, same requests), then give it 120's IP or `PUBLIC_URL` and remove 120.
+From then on, updates are the button.
 
 ## 7. Backups
 
-**LXC:** everything is in the container, so a normal Proxmox backup of CT 120 covers it (Datacenter →
-Backup, or `vzdump 120 --mode snapshot`). Take a snapshot before trying anything risky:
-`pct snapshot 120 before-change`. The books themselves are in Audiobookshelf; back those up there.
+**System → Download backup**: one file with the database, the keys that unlock the stored API keys
+(`.secrets`) and Prowlarr's settings and indexers. No books or downloads. Keep it private (it contains
+secrets). **Restore backup** puts it back (replaces all current data; the data it replaces is kept in
+`/app/.update/before-restore.tar.gz`). Shell: `pct exec 120 -- rmab-maint backup /root/rmab.tar.gz`,
+then `pct pull 120 /root/rmab.tar.gz ./rmab.tar.gz`.
 
-`/app/config/.secrets` must be in the backup: without it the stored API keys can't be decrypted.
+**LXC:** a normal Proxmox backup of CT 120 also covers everything (Datacenter → Backup, or
+`vzdump 120 --mode snapshot`). The books themselves are in Audiobookshelf; back those up there.
 
 **Docker:** back up the `config`, `pgdata` and `redis` folders.
 
