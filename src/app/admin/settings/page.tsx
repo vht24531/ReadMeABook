@@ -218,7 +218,7 @@ function AdminSettingsContent() {
                 key={tab.id}
                 onClick={() => selectTab(tab.id)}
                 aria-current={activeTab === tab.id ? 'page' : undefined}
-                ref={activeTab === tab.id ? (el) => { el?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }); } : undefined}
+                ref={activeTab === tab.id ? (el) => { el?.scrollIntoView?.({ block: 'nearest', inline: 'center' }); } : undefined}
                 className={`
                   whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm flex items-center gap-2
                   ${

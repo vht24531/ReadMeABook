@@ -240,7 +240,9 @@ export function SystemTab() {
           {info.updateAvailable ? (
             <Button variant="primary" disabled={!helperOk} onClick={() => setConfirm('update')} data-testid="update-button">Update to {short(info.latest?.commit)}</Button>
           ) : (
-            <span className="text-sm text-green-700 dark:text-green-400">{info.latest ? '✓ Up to date' : ''}</span>
+            <span className="text-sm text-green-700 dark:text-green-400">
+              {!info.latest ? '' : info.latest.commit.startsWith(short(info.installed?.commit)) ? '✓ Up to date' : '✓ This build is newer than the latest release'}
+            </span>
           )}
           <Button variant="outline" onClick={() => void load(true)}>Check again</Button>
           {st?.rollbackAvailable && (
