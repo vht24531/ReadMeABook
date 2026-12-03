@@ -151,7 +151,9 @@ Open `http://<ip>:3030`:
 3. **Authentication** (local accounts is fine) → **admin account**.
 4. **Prowlarr** — the bundled one is detected: URL (`http://127.0.0.1:9696`) and API key are filled in (green note). Before continuing:
    - open `http://<ip>:9696` in another tab, set a login (Settings → General → Authentication),
-   - **Indexers → Add Indexer**: AudioBook Bay, Knaben, The Pirate Bay… (AudioBook Bay changes domains often; if it fails, set a working mirror as its **Base URL**),
+   - **Indexers → Add Indexer**: Knaben, The Pirate Bay, TorrentDownload (public, no account),
+   - AudioBook Bay is not in Prowlarr's list (Prowlarr removed it at the site's request). Add it as a
+     custom definition, see *AudioBook Bay* below,
    - back in RMAB press **Fetch Indexers** and enable them.
 5. **Download client: Premiumize** — card "Torrent · Cloud". Paste the API key, **Test** (expect "premium until …"). Keep the defaults for now.
 6. **Paths:** download dir `/downloads`, media dir `/media/audiobooks` (the defaults). This is RMAB's own working folder; the books end up in Audiobookshelf.
@@ -299,6 +301,26 @@ then `pct pull 120 /root/rmab.tar.gz ./rmab.tar.gz`.
 `vzdump 120 --mode snapshot`). The books themselves are in Audiobookshelf; back those up there.
 
 **Docker:** back up the `config`, `pgdata` and `redis` folders.
+
+### AudioBook Bay
+
+Prowlarr no longer ships it. A community definition works (tested Dec 2026: search + grab give
+magnet links): https://github.com/jpdexter101-lang/abb-torznab (`prowlarr/audiobook-bay.yml`).
+Bundled Prowlarr, from the Proxmox shell:
+
+```bash
+pct exec 120 -- sh -c 'mkdir -p /app/config/prowlarr/Definitions/Custom && \
+  curl -fsSL -o /app/config/prowlarr/Definitions/Custom/audiobook-bay.yml \
+  https://raw.githubusercontent.com/jpdexter101-lang/abb-torznab/main/prowlarr/audiobook-bay.yml && \
+  chown -R 1000:1000 /app/config/prowlarr/Definitions'
+pct exec 120 -- supervisorctl -c /etc/supervisor/conf.d/supervisord.conf restart prowlarr
+```
+
+Then Prowlarr → **Add Indexer** → search "audiobook" → **AudioBook Bay** → Save, and in RMAB
+**Fetch Indexers**. Notes: it's a third-party file (read it before use); the site changes its domain
+from time to time (edit `links:` in the file, currently `audiobookbay.lu`) and blocks many VPN/data
+centre IPs; results have no seeder counts (shown as 1). With Premiumize, its releases usually
+show as cached, since ABB books are popular.
 
 ---
 
