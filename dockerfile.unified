@@ -128,7 +128,8 @@ RUN set -eu; \
     curl -fsSL -o "/tmp/$f" "https://github.com/Prowlarr/Prowlarr/releases/download/v${PROWLARR_VERSION}/$f"; \
     echo "$sha  /tmp/$f" | sha256sum -c -; \
     tar -xzf "/tmp/$f" -C /opt; rm "/tmp/$f"; \
-    test -x /opt/Prowlarr/Prowlarr
+    test -x /opt/Prowlarr/Prowlarr; \
+    echo "$PROWLARR_VERSION" > /opt/Prowlarr/.rmab-version
 
 # ============================================================================
 # builder: full dependency tree + Next.js standalone build (never shipped)
@@ -308,6 +309,13 @@ COPY --chown=root:root docker/unified/postgres-start.sh /app/postgres-start.sh
 # Convert line endings and make executable
 RUN sed -i 's/\r$//' /app/postgres-start.sh && chmod +x /app/postgres-start.sh
 
+# Fork: schema step (entrypoint + updater) and the in-place updater / backup helper
+COPY --chown=root:root docker/unified/db-migrate.sh /app/db-migrate.sh
+COPY --chown=root:root docker/unified/maintenance.js /usr/local/bin/rmab-maint
+RUN sed -i 's/\r$//' /app/db-migrate.sh /usr/local/bin/rmab-maint && chmod 755 /app/db-migrate.sh /usr/local/bin/rmab-maint
+# What this build is and what it needs, for in-place updates (documentation/features/self-update.md)
+RUN rmab-maint write-build-manifest "${APP_VERSION}" "${GIT_COMMIT}" "${BUILD_DATE}"
+
 # Guard (offline, final stage): runs the entrypoint's own Prisma CLI preflight block, then
 # docker/unified/runtime-guard.js (bind-mounted, never in a layer) with the entrypoint's exact
 # PRISMA_CLI: CLI/client/engine versions agree, the schema engine renders the schema, credential
@@ -329,3 +337,31 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
 # Set entrypoint
 ENTRYPOINT ["/entrypoint.sh"]
 CMD ["/usr/bin/supervisord", "-c", "/etc/supervisor/conf.d/supervisord.conf"]
+
+# ============================================================================
+# release: in-place update assets (fork; `--target release`, never the default image)
+# ============================================================================
+# app.tar.gz holds /app (without config/cache) plus the small system files; Prowlarr and ffmpeg
+# ship separately and are installed only when their version changes. manifest.json lists the
+# sha256 of each asset; rmab-maint checks it before installing anything.
+FROM runtime AS release-build
+RUN set -eu; mkdir -p /out; cd /; \
+    tar -czf /out/app.tar.gz --exclude=app/config --exclude=app/cache --exclude=app/.update \
+        app entrypoint.sh etc/supervisor/conf.d/supervisord.conf usr/local/bin/whisper-cli usr/local/bin/rmab-maint; \
+    tar -czf /out/prowlarr.tar.gz opt/Prowlarr; \
+    tar -czf /out/ffmpeg.tar.gz usr/local/bin/ffmpeg usr/local/bin/ffprobe usr/local/share/ffmpeg/versions.json; \
+    node -e ' \
+      const fs = require("fs"), crypto = require("crypto"); \
+      const b = JSON.parse(fs.readFileSync("/app/build-manifest.json", "utf8")); \
+      const a = (name) => { const buf = fs.readFileSync("/out/" + name); return { name, size: buf.length, sha256: crypto.createHash("sha256").update(buf).digest("hex") }; }; \
+      const m = { ...b, assets: { app: a("app.tar.gz") }, components: {} }; \
+      if (b.components.prowlarr) m.components.prowlarr = { version: b.components.prowlarr, asset: a("prowlarr.tar.gz") }; \
+      if (b.components.ffmpeg) m.components.ffmpeg = { version: b.components.ffmpeg, asset: a("ffmpeg.tar.gz") }; \
+      fs.writeFileSync("/out/manifest.json", JSON.stringify(m, null, 2)); \
+      console.log(JSON.stringify({ commit: m.commit, app: m.assets.app.size }));'
+
+FROM scratch AS release
+COPY --from=release-build /out/ /
+
+# The default target stays the runtime image (a plain `docker build` builds the last stage)
+FROM runtime AS image

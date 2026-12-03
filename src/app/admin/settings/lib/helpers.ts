@@ -281,6 +281,7 @@ export const getTabValidation = (
     case 'ebook':
     case 'bookdate':
     case 'api':
+    case 'system':
       return true; // These tabs handle their own saving
     default:
       return false;
@@ -300,4 +301,5 @@ export const getTabs = (backendMode: 'plex' | 'audiobookshelf') => [
   { id: 'bookdate' as const, label: 'BookDate', icon: '📚' },
   { id: 'notifications' as const, label: 'Notifications', icon: '🔔' },
   { id: 'api' as const, label: 'API', icon: '🔑' },
+  { id: 'system' as const, label: 'System', icon: '🛠️' },
 ];

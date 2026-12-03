@@ -23,6 +23,7 @@ import { EbookTab } from './tabs/EbookTab/EbookTab';
 import { BookDateTab } from './tabs/BookDateTab/BookDateTab';
 import { NotificationsTab } from './tabs/NotificationsTab';
 import { ApiTab } from './tabs/ApiTab/ApiTab';
+import { SystemTab } from './tabs/SystemTab/SystemTab';
 
 // Types and Helpers
 import type { Settings, Message } from './lib/types';
@@ -216,6 +217,8 @@ function AdminSettingsContent() {
               <button
                 key={tab.id}
                 onClick={() => selectTab(tab.id)}
+                aria-current={activeTab === tab.id ? 'page' : undefined}
+                ref={activeTab === tab.id ? (el) => { el?.scrollIntoView?.({ block: 'nearest', inline: 'center' }); } : undefined}
                 className={`
                   whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm flex items-center gap-2
                   ${
@@ -340,8 +343,11 @@ function AdminSettingsContent() {
           {/* API Tab */}
           {activeTab === 'api' && <ApiTab />}
 
+          {/* System Tab (fork: updates, backup) */}
+          {activeTab === 'system' && <SystemTab />}
+
           {/* Save Button (only for tabs that save through main page) */}
-          {activeTab !== 'ebook' && activeTab !== 'bookdate' && activeTab !== 'notifications' && activeTab !== 'api' && (
+          {activeTab !== 'ebook' && activeTab !== 'bookdate' && activeTab !== 'notifications' && activeTab !== 'api' && activeTab !== 'system' && (
             <div className="mt-8 flex gap-4">
               <Button
                 onClick={saveSettings}

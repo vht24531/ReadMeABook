@@ -169,3 +169,47 @@ export async function readJsonBody<T = any>(
   // Response.json() decodes and parses exactly like Request.json()
   return parse(() => new Response(bytes as BodyInit).json() as Promise<T>);
 }
+
+
+/**
+ * Streams a raw request body to a file (fork: backup restore upload). Stops at `limit` bytes; the
+ * partial file is removed then. Returns the byte count and the first bytes (for a format check).
+ */
+export async function streamBodyToFile(
+  request: Request,
+  file: string,
+  limit: number,
+): Promise<{ ok: true; bytes: number; head: Buffer } | { ok: false; status: number; error: string }> {
+  const { createWriteStream, promises: fsp } = await import('fs');
+  const { Readable } = await import('stream');
+  const { pipeline } = await import('stream/promises');
+  const declared = Number(request.headers.get('content-length'));
+  if (Number.isFinite(declared) && declared > limit) return { ok: false, status: 413, error: `Body is larger than ${formatBodyLimit(limit)}` };
+  const stream = request.body;
+  if (!stream) return { ok: false, status: 400, error: 'Request has no body' };
+  let bytes = 0;
+  let head = Buffer.alloc(0);
+  let tooLarge = false;
+  try {
+    await pipeline(
+      Readable.fromWeb(stream as import('stream/web').ReadableStream<Uint8Array>),
+      async function* limitBytes(source: AsyncIterable<Buffer>) {
+        for await (const chunk of source) {
+          if (head.length < 16) head = Buffer.concat([head, chunk.subarray(0, 16 - head.length)]);
+          bytes += chunk.length;
+          if (bytes > limit) {
+            tooLarge = true;
+            throw new Error('too large');
+          }
+          yield chunk;
+        }
+      },
+      createWriteStream(file, { mode: 0o600 }),
+    );
+  } catch (error) {
+    await fsp.rm(file, { force: true });
+    if (tooLarge) return { ok: false, status: 413, error: `Body is larger than ${formatBodyLimit(limit)}` };
+    return { ok: false, status: 400, error: `Upload failed: ${error instanceof Error ? error.message : String(error)}` };
+  }
+  return { ok: true, bytes, head };
+}

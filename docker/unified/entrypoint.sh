@@ -421,34 +421,13 @@ if [ "$USE_EXTERNAL_POSTGRES" = "true" ]; then
     echo "⚠️  Running schema sync against EXTERNAL database - prisma db push --accept-data-loss"
     echo "   This runs on every container start. Ensure your external database is backed up."
 fi
-echo "🔄 Running Prisma migrations..."
-cd /app
-# A failed db push does NOT stop the container (long-standing behavior, see unified.md); only a
-# missing CLI does (preflight above).
-su - node -c "cd /app && DATABASE_URL='$DATABASE_URL' $PRISMA_CLI db push --skip-generate --accept-data-loss" || echo "⚠️  Migrations may have failed, continuing..."
+# An in-place update interrupted mid-install (power loss, container stop) is undone before the
+# schema step, while the temporary PostgreSQL still runs (documentation/features/self-update.md)
+if [ -f /app/.update/rollback/journal.json ] && [ -x /usr/local/bin/rmab-maint ]; then
+    /usr/local/bin/rmab-maint recover-offline || echo "⚠️  Could not undo an interrupted update, see the log above"
+fi
 
-# Run data migrations (run-once SQL scripts tracked in _data_migrations table)
-echo "🔄 Running data migrations..."
-
-for sql_file in /app/prisma/data-migrations/*.sql; do
-    if [ -f "$sql_file" ]; then
-        migration_name=$(basename "$sql_file")
-
-        already_run=$(psql "$DATABASE_URL" -tA -c "SELECT 1 FROM _data_migrations WHERE name = '$migration_name' LIMIT 1;")
-        if [ "$already_run" = "1" ]; then
-            echo "   Skipping $migration_name (already executed)"
-            continue
-        fi
-
-        echo "   Running $migration_name..."
-        if su - node -c "cd /app && DATABASE_URL='$DATABASE_URL' $PRISMA_CLI db execute --schema prisma/schema.prisma --file '$sql_file'"; then
-            psql "$DATABASE_URL" -c "INSERT INTO _data_migrations (name) VALUES ('$migration_name');"
-            echo "   ✅ $migration_name completed"
-        else
-            echo "⚠️  Data migration $migration_name failed, will retry on next start"
-        fi
-    fi
-done
+/app/db-migrate.sh
 
 # Stop internal PostgreSQL (supervisord will restart it via wrapper)
 if [ "$USE_EXTERNAL_POSTGRES" = "false" ]; then
