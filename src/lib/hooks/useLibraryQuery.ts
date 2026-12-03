@@ -25,6 +25,8 @@ import type { LibraryGroupMode, LibrarySortKey, LibrarySource, StatusGroup } fro
 export const SEARCH_DEBOUNCE_MS = 300;
 
 export interface LibraryFilters {
+  /** Multi-library (fork): extra library id; '' = the main library */
+  library: string;
   status: StatusGroup[];
   source: LibrarySource[];
   requestedBy: string[];
@@ -58,7 +60,9 @@ export function parseLibraryQuery(params: URLSearchParams): LibraryQuery {
   }
   const sort = params.get('sort') as LibrarySortKey;
   const group = params.get('group') as LibraryGroupMode;
+  const library = params.get('library') ?? '';
   return {
+    library: /^[\w-]{1,200}$/.test(library) ? library : '',
     q: (params.get('q') ?? '').trim().slice(0, MAX_QUERY_LENGTH),
     status: csv(params.get('status'), STATUS_GROUPS, STATUS_GROUPS.length),
     source: csv(params.get('source'), SOURCES, SOURCES.length),
@@ -71,6 +75,7 @@ export function parseLibraryQuery(params: URLSearchParams): LibraryQuery {
 /** The page URL's query string (fixed order, defaults left out). */
 export function libraryQueryString(query: LibraryQuery): string {
   const params = new URLSearchParams();
+  if (query.library) params.set('library', query.library);
   if (query.q) params.set('q', query.q);
   if (query.status.length) params.set('status', query.status.join(','));
   if (query.source.length) params.set('source', query.source.join(','));
@@ -151,6 +156,8 @@ export function useLibraryQuery() {
       []
     ),
     setRequestedBy: useCallback((ids: string[]) => update({ requestedBy: ids }), [update]),
+    /** Multi-library (fork): switch library; requester filters belong to the old list, so they reset */
+    setLibrary: useCallback((library: string) => update({ library, requestedBy: [] }), [update]),
     setSort: useCallback((sort: LibrarySortKey) => update({ sort }), [update]),
     setGroup: useCallback((group: LibraryGroupMode) => update({ group }), [update]),
     clearFacet: useCallback(

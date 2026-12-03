@@ -71,6 +71,7 @@ function expected(c: Case) {
     hasLocalUsers: c.localUsers > 0,
     oidcProviderName: c.oidc ? 'Authentik' : null,
     hasExtraLibraries: false, // multi-library (fork): no extra libraries configured
+    chaptersAutomatic: false, // chapters (fork): automatic generation off by default
     ...common,
   };
 }

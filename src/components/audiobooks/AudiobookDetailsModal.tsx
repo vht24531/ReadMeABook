@@ -27,7 +27,7 @@ import { useIsIgnored, useToggleIgnore } from '@/lib/hooks/useIgnoredAudiobooks'
 import { ADVANCEABLE_FROM_INTERACTIVE_SEARCH, EBOOK_ADVANCEABLE_FROM_INTERACTIVE_SEARCH, bookDisplayState } from '@/lib/constants/request-statuses';
 import { statusLabel } from '@/components/requests/StatusBadge';
 import { ExplicitCheckbox } from '@/components/requests/ExplicitCheckbox';
-import { useExplicitMarkEnabled, useSetExplicit } from '@/lib/hooks/useExplicitMark';
+import { useChapterChoiceEnabled, useExplicitMarkEnabled, useSetExplicit } from '@/lib/hooks/useExplicitMark';
 import { useLibraryEdition } from '@/lib/hooks/useLibraryEdition';
 import { RequestedEditionLine } from '@/components/audiobooks/RequestedEditionLine';
 import { TargetLibraryPicker, useTargetLibraries } from '@/components/audiobooks/TargetLibraryPicker';
@@ -165,6 +165,12 @@ export function AudiobookDetailsModal({
   const targetLibraries = useTargetLibraries(isOpen && !!user);
   const [targetLibraryId, setTargetLibraryId] = useState('');
   const showLibraryPicker = !!user && status.canRequest && effectiveStatus !== 'denied' && requestType !== 'ebook';
+  // Chapters (fork): with automatic generation off, an admin can still ask for it on this request,
+  // so the book reaches Audiobookshelf with its chapters (runs before the upload)
+  const chapterChoiceOn = useChapterChoiceEnabled();
+  const showChapterChoice = chapterChoiceOn && user?.role === 'admin' && showLibraryPicker;
+  const [generateChapters, setGenerateChapters] = useState(false);
+  const sendChapters = showChapterChoice && generateChapters;
 
   // Advance the existing request via select-torrent (instead of creating a new one)
   // only when the viewer owns the request, or is admin, AND the status is one we route on.
@@ -219,6 +225,7 @@ export function AudiobookDetailsModal({
         explicit: sendExplicit,
         // Multi-library: only sent when the picker shows and an extra library is chosen
         ...(showLibraryPicker && targetLibraries.length > 1 && targetLibraryId ? { targetLibraryId } : {}),
+        ...(sendChapters ? { generateChapters: true } : {}),
       });
       setLocalRequestStatus('pending');
       onStatusChange?.('pending');
@@ -708,6 +715,18 @@ export function AudiobookDetailsModal({
             {showLibraryPicker && (
               <TargetLibraryPicker libraries={targetLibraries} value={targetLibraryId} onChange={setTargetLibraryId} className="-mt-2 mb-2" />
             )}
+            {showChapterChoice && (
+              <label className="-mt-1 mb-1 inline-flex min-h-[44px] items-center gap-2 text-sm text-gray-700 dark:text-gray-300 cursor-pointer mr-4" data-testid="generate-chapters-choice">
+                <input
+                  type="checkbox"
+                  checked={generateChapters}
+                  onChange={(e) => setGenerateChapters(e.target.checked)}
+                  className="h-4 w-4 rounded border-gray-400 text-blue-600 focus:ring-blue-500"
+                />
+                Generate chapters
+                <span className="text-xs text-gray-500 dark:text-gray-400">(before it goes to Audiobookshelf)</span>
+              </label>
+            )}
             {showExplicit && (
               <ExplicitCheckbox checked={explicit} onChange={setExplicit} isAdmin={user?.role === 'admin'} locked={requestExplicit} className="-mt-2 mb-1" />
             )}
@@ -892,6 +911,8 @@ export function AudiobookDetailsModal({
             }}
             fullAudiobook={audiobook}
             explicit={sendExplicit}
+            targetLibraryId={showLibraryPicker && targetLibraries.length > 1 && targetLibraryId ? targetLibraryId : undefined}
+            generateChapters={sendChapters}
             beforeSelect={markBeforeAdvance}
           />
         </div>,

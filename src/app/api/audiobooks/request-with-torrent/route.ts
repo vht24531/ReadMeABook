@@ -21,6 +21,8 @@ import { hideStoredPick } from '@/lib/services/request-detail-query';
 import { readJsonBody } from '@/lib/utils/request-body';
 import { resolveAutoApprove } from '@/lib/utils/permissions';
 import { isExplicitMarkOn } from '@/lib/services/audiobookshelf/explicit-flag';
+import { isValidTargetLibrary, storedTargetLibraryId } from '@/lib/services/library/target-libraries';
+import { WANTED_CHAPTER_JOB } from '@/lib/chapters/queue';
 import { coverForRequestedBook, detailsForNewBook, lookUpBookDetails, type BookDetailsSource } from '@/lib/services/request-book-details';
 
 const logger = RMABLogger.create('API.RequestWithTorrent');
@@ -55,8 +57,16 @@ export async function POST(request: NextRequest) {
       const bodyResult = await readJsonBody(req);
       if (!bodyResult.ok) return bodyResult.response;
       const body = bodyResult.data;
-      const { audiobook, torrent: pickedTorrent, explicit: explicitSent } = RequestWithTorrentSchema.parse(body);
+      const { audiobook, torrent: pickedTorrent, explicit: explicitSent, targetLibraryId, generateChapters } = RequestWithTorrentSchema.parse(body);
+      const wantChapters = generateChapters === true && req.user.role === 'admin';
       const explicit = explicitSent === true && (await isExplicitMarkOn()); // ignored while the setting is off (#542)
+      // Multi-library (fork): same rule as POST /api/requests
+      if (!(await isValidTargetLibrary(targetLibraryId))) {
+        return NextResponse.json(
+          { error: 'ValidationError', message: 'That library is not one of the configured libraries.' },
+          { status: 400 }
+        );
+      }
 
       // Only magnet links or Prowlarr download links may be fetched on the user's behalf
       const torrentCheck = await guardTorrentSelection(pickedTorrent);
@@ -244,6 +254,11 @@ export async function POST(request: NextRequest) {
                 progress: 0,
                 // Only an admin clears a mark (#542): a re-request can add one, never drop one
                 explicit: explicit === true || existingRequest?.explicit === true,
+                // Multi-library (fork): the chosen library, else the replaced request's
+                targetLibraryId: targetLibraryId !== undefined
+                  ? await storedTargetLibraryId(targetLibraryId)
+                  : (existingRequest?.targetLibraryId ?? null),
+                ...(wantChapters && { chapterJob: { ...WANTED_CHAPTER_JOB, updatedAt: new Date().toISOString() } }),
                 ...extra,
                 ...(existingRequest?.customSearchTerms && { customSearchTerms: existingRequest.customSearchTerms }),
               },

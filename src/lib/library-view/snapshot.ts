@@ -25,9 +25,8 @@ interface Slot {
   prepared: PreparedLibrary;
 }
 
-let slot: Slot | null = null;
-/** The library most recently asked for; only its builds may take the slot. */
-let current: string | null = null;
+/** One slot per library (multi-library, fork: main + up to 10 extras; the list switches between them) */
+const slots = new Map<string, Slot>();
 const building = new Map<string, Promise<PreparedLibrary>>();
 
 /** Start (or join) the one build for this library. `version` was read before the rows load. */
@@ -37,10 +36,8 @@ function rebuild(library: string, libraryId: string, version: string): Promise<P
   const promise = loadLibraryRows(libraryId)
     .then((rows) => {
       const prepared = prepareLibrary(rows);
-      if (current === library) {
-        slot = { library, version, prepared };
-        logger.debug('Library snapshot rebuilt', { libraryId, rows: rows.length });
-      }
+      slots.set(library, { library, version, prepared });
+      logger.debug('Library snapshot rebuilt', { libraryId, rows: rows.length });
       return prepared;
     })
     .finally(() => {
@@ -54,9 +51,9 @@ function rebuild(library: string, libraryId: string, version: string): Promise<P
 export async function getPreparedLibrary(backend: string, libraryId: string | null): Promise<PreparedLibrary> {
   if (!libraryId) return EMPTY;
   const library = `${backend}|${libraryId}`;
-  current = library;
   const version = await libraryRowsVersion(libraryId);
-  if (slot && slot.library === library) {
+  const slot = slots.get(library);
+  if (slot) {
     if (slot.version !== version) {
       rebuild(library, libraryId, version).catch((error) => {
         logger.warn('Library snapshot rebuild failed; serving the previous snapshot', {
@@ -72,7 +69,6 @@ export async function getPreparedLibrary(backend: string, libraryId: string | nu
 
 /** Drop the cached snapshot (tests; at runtime the version decides). */
 export function resetLibrarySnapshot(): void {
-  slot = null;
-  current = null;
+  slots.clear();
   building.clear();
 }

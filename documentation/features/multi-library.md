@@ -1,7 +1,7 @@
 # Multi-library (Audiobookshelf, fork)
 
 **Status:** ✅ Implemented (fork, branch `feat/multi-library`) | Requests go to the main library or an extra Audiobookshelf library
-**Tests:** tests/multi-library/ (target-libraries, guards, post-import-scan, create-request.route)
+**Tests:** tests/multi-library/ (target-libraries, guards, post-import-scan, create-request.route, request-with-torrent.route), tests/lib/library-view/multi-library.test.ts
 
 ## Overview
 Upstream RMAB delivers every book to one Audiobookshelf library (`audiobookshelf.library_id` + `media_dir`). The fork adds extra libraries (e.g. Kids, Shared): the requester picks one, RMAB writes the book into that library's folder and scans that library.
@@ -14,7 +14,8 @@ Upstream RMAB delivers every book to one Audiobookshelf library (`audiobookshelf
 
 | Step | Behavior |
 |---|---|
-| Request | `POST /api/requests` `targetLibraryId` (validated; unknown → 400). UI picker in the details window, only with 2+ libraries |
+| Request | `POST /api/requests` and `POST /api/audiobooks/request-with-torrent` (interactive search) take `targetLibraryId` (validated; unknown → 400). UI picker in the details window, only with 2+ libraries; it applies to Request and interactive search |
+| Library page | `GET /api/library?library=<id>` (absent/'' = main). Lists that ABS library's rows plus requests with that target; the main library also shows NULL targets and targets no longer configured. Response `libraries` (2+ only, main id `''`) drives the tab switcher; the choice is in the page URL. Snapshot and merge are cached per library |
 | Organize | `getFileOrganizer(request.targetLibraryId)` writes into that folder |
 | Scan after import | Audiobook → the target library; ebooks unchanged (ebook/main library) |
 | Scheduled scan | Without an explicit library: one scan job per extra library plus the main one |

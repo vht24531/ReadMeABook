@@ -22,6 +22,8 @@ import type { LibraryGroupMode, LibrarySortKey, LibrarySortOrder, LibrarySource,
 
 export interface FullModeParams {
   live: false;
+  /** Multi-library (fork): an extra library's id; null = the main library (checked against config in the service) */
+  library: string | null;
   filters: LibraryFilters;
   spec: LibrarySortSpec;
   scope: CursorScope;
@@ -91,6 +93,9 @@ export function parseLibraryParams(search: URLSearchParams): ParsedParams {
     const sortParam = oneOf<LibrarySortKey>(search.get('sort'), SORT_KEYS, 'sort');
     const orderParam = oneOf<LibrarySortOrder>(search.get('order'), SORT_ORDERS, 'order');
     const limit = limitOf(search.get('limit'));
+    const libraryParam = search.get('library');
+    if (libraryParam && !/^[\w-]{1,200}$/.test(libraryParam)) throw new ParamError('Invalid library');
+    const library = libraryParam || null;
 
     // group=author forces author asc, title asc
     const sort: LibrarySortKey = group === 'author' ? 'author' : sortParam ?? 'added';
@@ -103,7 +108,7 @@ export function parseLibraryParams(search: URLSearchParams): ParsedParams {
       requestedBy,
       hideAvailable: hide === 'true',
     };
-    const filterHash = filterHashOf({ q: folded, status, source, requestedBy, hideAvailable: filters.hideAvailable });
+    const filterHash = filterHashOf({ q: folded, status, source, requestedBy, hideAvailable: filters.hideAvailable, ...(library ? { library } : {}) });
     const scope: CursorScope = { sort, order, group, filterHash };
 
     let cursorTuple: SortTuple | null = null;
@@ -122,7 +127,7 @@ export function parseLibraryParams(search: URLSearchParams): ParsedParams {
       cursorTuple = decoded.tuple;
     }
 
-    return { ok: true, params: { live: false, filters, spec: { sort, order, group }, scope, cursorTuple, limit } };
+    return { ok: true, params: { live: false, library, filters, spec: { sort, order, group }, scope, cursorTuple, limit } };
   } catch (error) {
     if (error instanceof ParamError) return { ok: false, error: 'ValidationError', message: error.message };
     throw error;

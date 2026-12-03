@@ -16,13 +16,16 @@ import { newestFirst } from './merge';
 import { getPreparedLibrary } from './snapshot';
 import type { FullModeParams } from './params';
 import { pageOf } from './query';
+import { getTargetLibraries } from '@/lib/services/library/target-libraries';
 import { serializeItem } from './serialize';
 import type { LibraryLiveItem, LibraryLiveResponse, LibraryResponse, LibraryViewer } from './types';
 
 export async function getLibraryPage(params: FullModeParams, viewer: LibraryViewer): Promise<LibraryResponse> {
-  const { backend, libraryId } = await resolveActiveLibrary();
+  const { backend, libraryId, extra } = await resolveActiveLibrary(params.library);
+  const libraries = backend === 'audiobookshelf' ? await getTargetLibraries() : [];
+  const extraIds = libraries.filter((l) => !l.primary).map((l) => l.id);
   const [library, requestsVersion] = await Promise.all([getPreparedLibrary(backend, libraryId), libraryRequestsVersion()]);
-  const merged = await getMergedLibrary(library, requestsVersion);
+  const merged = await getMergedLibrary(library, requestsVersion, { extraId: extra ? libraryId : null, extraIds });
 
   const core = await queryCoreFor(merged, params.filters, params.spec);
   const result = pageOf(core, params.spec, params.cursorTuple, params.limit);
@@ -45,6 +48,9 @@ export async function getLibraryPage(params: FullModeParams, viewer: LibraryView
     viewer: viewerInfo,
     backend,
     libraryConfigured: !!libraryId,
+    // Multi-library (fork): the switcher (shown with 2+); '' = the main library
+    libraries: libraries.length > 1 ? libraries.map((l) => ({ id: l.primary ? '' : l.id, name: l.name })) : [],
+    library: extra && libraryId ? libraryId : '',
   };
 }
 

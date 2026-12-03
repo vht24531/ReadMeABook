@@ -13,11 +13,13 @@ import { QUERY_MEMO_SIZE } from './constants';
 import { loadDurations, loadLibraryRequests } from './loader';
 import { applyDurations, mergeLibrary, requestOnlyAsins, type PreparedLibrary } from './merge';
 import { computeQuery, queryKey, type LibraryFilters, type LibrarySortSpec, type QueryCore } from './query';
-import type { LibraryEntry } from './types';
+import type { LibraryEntry, RequestRecord } from './types';
 
 export interface MergedLibrary {
   prepared: PreparedLibrary;
   requestsVersion: string;
+  /** Multi-library (fork): whose requests were merged (null = main library's: target NULL or unknown) */
+  requestsOf: RequestScope;
   entries: LibraryEntry[];
   /** Every request-only duration loaded (the duration sort needs them all). */
   allDurations: boolean;
@@ -26,33 +28,60 @@ export interface MergedLibrary {
   queries: Map<string, QueryCore>;
 }
 
-let memo: MergedLibrary | null = null;
-let pending: { prepared: PreparedLibrary; version: string; promise: Promise<MergedLibrary> } | null = null;
+/**
+ * Multi-library (fork): which requests belong to the shown library. The main library takes every
+ * request whose target is not one of the extra libraries (NULL, or a library removed since);
+ * an extra library takes exactly its own.
+ */
+export interface RequestScope {
+  extraId: string | null;
+  extraIds: readonly string[];
+}
+
+const MAIN_SCOPE: RequestScope = { extraId: null, extraIds: [] };
+
+export function requestInScope(request: RequestRecord, scope: RequestScope): boolean {
+  const target = request.targetLibraryId ?? null;
+  if (scope.extraId) return target === scope.extraId;
+  return !target || !scope.extraIds.includes(target);
+}
+
+function scopeKey(scope: RequestScope): string {
+  return scope.extraId ? `extra:${scope.extraId}` : `main:${[...scope.extraIds].sort().join(',')}`;
+}
+
+/** One merged copy per library (main + up to 10 extras), each reused while its inputs hold. */
+const memos = new Map<string, MergedLibrary>();
+const pendings = new Map<string, { prepared: PreparedLibrary; version: string; promise: Promise<MergedLibrary> }>();
 
 /** The merged entries for this snapshot and requests version; concurrent misses share one merge. */
-export async function getMergedLibrary(prepared: PreparedLibrary, requestsVersion: string): Promise<MergedLibrary> {
+export async function getMergedLibrary(prepared: PreparedLibrary, requestsVersion: string, scope: RequestScope = MAIN_SCOPE): Promise<MergedLibrary> {
+  const key = scopeKey(scope);
+  const memo = memos.get(key);
   if (memo && memo.prepared === prepared && memo.requestsVersion === requestsVersion) return memo;
+  const pending = pendings.get(key);
   if (pending && pending.prepared === prepared && pending.version === requestsVersion) return pending.promise;
 
   const promise: Promise<MergedLibrary> = loadLibraryRequests().then((requests) => {
     const merged: MergedLibrary = {
       prepared,
       requestsVersion,
-      entries: mergeLibrary(prepared, requests),
+      requestsOf: scope,
+      entries: mergeLibrary(prepared, requests.filter((r) => requestInScope(r, scope))),
       allDurations: false,
       durationLooked: new Set(),
       queries: new Map(),
     };
     // A merge started later (newer version or snapshot) owns the memo; an older one finishing late does not.
-    if (pending?.promise === promise) {
-      memo = merged;
-      pending = null;
+    if (pendings.get(key)?.promise === promise) {
+      memos.set(key, merged);
+      pendings.delete(key);
     }
     return merged;
   });
-  pending = { prepared, version: requestsVersion, promise };
+  pendings.set(key, { prepared, version: requestsVersion, promise });
   promise.catch(() => {
-    if (pending?.promise === promise) pending = null;
+    if (pendings.get(key)?.promise === promise) pendings.delete(key);
   });
   return promise;
 }
@@ -92,6 +121,6 @@ export async function fillPageDurations(merged: MergedLibrary, page: LibraryEntr
 
 /** Drop the memo (tests). */
 export function resetLibraryMemo(): void {
-  memo = null;
-  pending = null;
+  memos.clear();
+  pendings.clear();
 }

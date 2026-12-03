@@ -24,6 +24,11 @@ Audible chapters shorter than 4 s ("Chapter 1" + "Log Entry: Sol 6") are merged 
 - Admin "Regenerate" on a library book pushes to ABS only (never rewrites a file someone may be listening to).
 - State on `requests.chapter_job` (JSON): state, step, progress, source, count, confidence, applied, chapters, notes, duration, message.
 
+## Per-request choice (mode off)
+- With `chapters.mode` = `off`, admins see **Generate chapters** in the request window (Request and interactive search). `POST /api/requests` / `POST /api/audiobooks/request-with-torrent` `generateChapters: true` (ignored for non-admins) stores `chapter_job = { wanted: true, state: 'queued' }` on the new request.
+- `queueChapterGeneration` queues the import run for such requests; the processor skips the mode-off check when `wanted`. Speech-to-text is not used in this case (`full` only). Upload delivery follows the chapter job as usual.
+- `/api/auth/providers` `chaptersAutomatic` tells pages whether the box is shown.
+
 ## Settings (Settings → Library, "Chapters")
 | Key | Values |
 |---|---|

@@ -59,6 +59,8 @@ interface InteractiveTorrentSearchModalProps {
   replaceIssueId?: string; // Optional - when set, confirm handler calls replace endpoint instead
   onConfirm?: (torrent: TorrentResult) => Promise<void>; // Optional - overrides default confirm handler
   explicit?: boolean; // Optional - new request from the details modal is marked Explicit (#542)
+  targetLibraryId?: string; // Optional - multi-library (fork): library a new request goes to ('' = main)
+  generateChapters?: boolean; // Optional - chapters (fork): generate chapters for a new request (admins)
   beforeSelect?: () => Promise<void>; // Optional - runs before select-torrent on an existing request; a throw stops the pick and shows its message (#542)
 }
 
@@ -115,6 +117,8 @@ export function InteractiveTorrentSearchModal({
   replaceIssueId,
   onConfirm,
   explicit,
+  targetLibraryId,
+  generateChapters,
   beforeSelect,
 }: InteractiveTorrentSearchModalProps) {
   // Hooks for existing audiobook request flow
@@ -339,7 +343,7 @@ export function InteractiveTorrentSearchModal({
         await selectTorrent(requestId, confirmTorrent);
       } else {
         if (!fullAudiobook) throw new Error('Audiobook data required to create request');
-        await requestWithTorrent(fullAudiobook, confirmTorrent, { explicit });
+        await requestWithTorrent(fullAudiobook, confirmTorrent, { explicit, ...(targetLibraryId ? { targetLibraryId } : {}), ...(generateChapters ? { generateChapters: true } : {}) });
       }
       onSuccess?.(outcome);
       setConfirmTorrent(null);

@@ -81,6 +81,10 @@ export interface LibraryResponse {
   viewer: { isAdmin: boolean; canFetchEbook?: boolean };
   backend: 'plex' | 'audiobookshelf';
   libraryConfigured: boolean;
+  /** Multi-library (fork): libraries to switch between ([] with one); id '' = main */
+  libraries?: { id: string; name: string }[];
+  /** The library shown ('' = main) */
+  library?: string;
 }
 
 export interface LibraryLiveItem {
@@ -125,6 +129,8 @@ export interface RequestRecord {
   releaseDate: Date | null;
   errorMessage: string | null;
   deletedAt: Date | null;
+  /** Multi-library (fork): null = the main library */
+  targetLibraryId?: string | null;
   user: { id: string; plexUsername: string; deletedAt: Date | null };
   audiobook: {
     id: string;

@@ -34,6 +34,8 @@ export interface GenerateChaptersPayload {
 
 /** Stored on the request: status + the planned list (kept for review and later apply) */
 export interface StoredChapterJob extends ChapterJobStatus {
+  /** Asked for on this request when it was made: runs after import even while chapters.mode is off */
+  wanted?: boolean;
   chapters?: Chapter[];
   notes?: string[];
   /** Total audio seconds the list was made for */
@@ -170,7 +172,7 @@ async function generateChapters(payload: GenerateChaptersPayload, deps: PlannerD
     return finish(request.id, payload, stored, res, logger);
   }
 
-  if (settings.mode === 'off' && payload.phase === 'import') {
+  if (settings.mode === 'off' && payload.phase === 'import' && !stored?.wanted) {
     return { state: 'skipped', message: 'chapter generation is off', updatedAt: new Date().toISOString() };
   }
   const region = AUDIBLE_REGIONS[(await configService.getAudibleRegion()) as AudibleRegion]?.audnexusParam ?? 'us';

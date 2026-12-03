@@ -40,6 +40,7 @@ export type LibraryPage = LibraryResponse & { base: string };
 /** The list request for a query (fixed parameter order, defaults left out; `order` is never sent). */
 export function libraryListKey(query: LibraryQuery, hideAvailable: boolean): string {
   const params = new URLSearchParams();
+  if (query.library) params.set('library', query.library);
   if (query.q) params.set('q', query.q);
   if (query.status.length) params.set('status', query.status.join(','));
   if (query.source.length) params.set('source', query.source.join(','));
@@ -266,6 +267,8 @@ export function useLibrary(query: LibraryQuery, hideAvailable: boolean, enabled:
     viewer: first?.viewer ?? null,
     backend: first?.backend ?? null,
     libraryConfigured: first?.libraryConfigured ?? true,
+    libraries: first?.libraries ?? [],
+    library: first?.library ?? '',
     matched: failedNew ? 0 : merged.matched,
     groups: merged.groups,
     hasMore: !lagging && merged.hasMore,

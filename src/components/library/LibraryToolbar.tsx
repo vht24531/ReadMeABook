@@ -29,6 +29,12 @@ interface LibraryToolbarProps {
   activeFilterCount: number;
   onOpenFilters: () => void;
   view: React.ComponentProps<typeof SectionToolbar>;
+  /** Multi-library (fork): shown with 2+ libraries; id '' = main */
+  libraries?: { id: string; name: string }[];
+  library?: string;
+  onLibrary?: (id: string) => void;
+  /** Only the library switcher (an empty library: nothing to search or sort) */
+  switcherOnly?: boolean;
 }
 
 const CONTROL =
@@ -44,10 +50,41 @@ export function LibraryToolbar({
   activeFilterCount,
   onOpenFilters,
   view,
+  libraries = [],
+  library = '',
+  onLibrary,
+  switcherOnly = false,
 }: LibraryToolbarProps) {
   const grouped = group === 'author';
   return (
     <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+      {libraries.length > 1 && onLibrary && (
+        <div
+          role="tablist"
+          aria-label="Library"
+          className="w-full flex gap-1 overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-1 text-sm"
+          data-testid="library-switcher"
+        >
+          {libraries.map((lib) => (
+            <button
+              key={lib.id || 'main'}
+              type="button"
+              role="tab"
+              aria-selected={library === lib.id}
+              onClick={() => onLibrary(lib.id)}
+              className={`h-8 px-4 rounded-lg font-medium whitespace-nowrap transition-colors ${
+                library === lib.id
+                  ? 'bg-blue-600 text-white'
+                  : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'
+              }`}
+            >
+              {lib.name}
+            </button>
+          ))}
+        </div>
+      )}
+      {!switcherOnly && (
+        <>
       <div className="relative w-full lg:w-auto lg:flex-1 min-w-0">
         <svg
           className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400 pointer-events-none"
@@ -126,6 +163,8 @@ export function LibraryToolbar({
       </div>
 
       <SectionToolbar {...view} />
+        </>
+      )}
     </div>
   );
 }

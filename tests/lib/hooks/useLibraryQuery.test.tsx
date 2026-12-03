@@ -17,7 +17,7 @@ describe('parseLibraryQuery', () => {
     const q = parseLibraryQuery(
       new URLSearchParams(`q=${'x'.repeat(250)}&status=problem,bogus,problem&source=scan,nope&requestedBy=${UUID},not-a-uuid&sort=weird&group=series&order=desc`)
     );
-    expect(q).toEqual({ q: 'x'.repeat(200), status: ['problem'], source: ['scan'], requestedBy: [UUID], sort: 'added', group: 'none' });
+    expect(q).toEqual({ library: '', q: 'x'.repeat(200), status: ['problem'], source: ['scan'], requestedBy: [UUID], sort: 'added', group: 'none' });
   });
 
   it('caps requestedBy at 50 ids', () => {
@@ -69,7 +69,7 @@ describe('useLibraryQuery', () => {
     act(() => result.current.setInput('x'));
     act(() => vi.advanceTimersByTime(300));
     act(() => result.current.clearAll());
-    expect(result.current.query).toEqual({ q: '', status: [], source: [], requestedBy: [], sort: 'added', group: 'author' });
+    expect(result.current.query).toEqual({ library: '', q: '', status: [], source: [], requestedBy: [], sort: 'added', group: 'author' });
     expect(result.current.input).toBe('');
   });
 

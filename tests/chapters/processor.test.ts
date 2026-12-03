@@ -121,4 +121,17 @@ describe('generate chapters processor', () => {
     expect(job.state).toBe('skipped');
     expect(prismaMock.request.update).not.toHaveBeenCalled();
   });
+
+  it('mode off: skips on import, unless the request asked for chapters when it was made', async () => {
+    settings.value = { ...settings.value, mode: 'off' };
+    expect((await processGenerateChapters({ requestId: 'r1', phase: 'import' }, plannerDeps())).state).toBe('skipped');
+
+    prismaMock.request.findFirst.mockResolvedValue({
+      id: 'r1', audiobookId: 'a1', type: 'audiobook', chapterJob: { wanted: true, state: 'queued' },
+      audiobook: { filePath: '/media/A/Book', audibleAsin: 'B000000001', title: 'Book' },
+    });
+    const job = await processGenerateChapters({ requestId: 'r1', phase: 'import' }, plannerDeps());
+    expect(job.state).toBe('done');
+    expect(writers.writeChaptersToFile).toHaveBeenCalled();
+  });
 });

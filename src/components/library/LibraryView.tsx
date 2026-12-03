@@ -82,6 +82,8 @@ export function LibraryView() {
   const isAdmin = data.viewer?.isAdmin ?? false;
   /** Nothing in the library and nothing requested: no rail, toolbar or chips around the empty state. */
   const emptyLibrary = data.loaded && (data.stats?.total ?? 0) === 0;
+  /** Multi-library (fork): the switcher stays even when the shown library is empty. */
+  const switcher = data.libraries.length > 1;
   const activeFilterCount = query.status.length + query.source.length + query.requestedBy.length;
   const facetProps = {
     facets: data.facets,
@@ -130,6 +132,31 @@ export function LibraryView() {
       <LibraryStats stats={data.stats} live={data.liveRefreshMs > 0} />
       {isAdmin && data.loaded && !data.libraryConfigured && <NotConfiguredNotice />}
 
+      {emptyLibrary && switcher && (
+        <LibraryToolbar
+          input={q.input}
+          onInput={q.setInput}
+          sort={query.sort}
+          onSort={q.setSort}
+          group={query.group}
+          onGroup={q.setGroup}
+          activeFilterCount={0}
+          onOpenFilters={() => setSheetOpen(true)}
+          libraries={data.libraries}
+          library={query.library}
+          onLibrary={q.setLibrary}
+          switcherOnly
+          view={{
+            hideAvailable: prefs.hideAvailable,
+            onToggleHideAvailable: prefs.setHideAvailable,
+            squareCovers: prefs.squareCovers,
+            onToggleSquareCovers: prefs.setSquareCovers,
+            cardSize: prefs.cardSize,
+            onCardSizeChange: prefs.setCardSize,
+          }}
+        />
+      )}
+
       {!emptyLibrary && (
         <>
           <LibraryToolbar
@@ -141,6 +168,9 @@ export function LibraryView() {
             onGroup={q.setGroup}
             activeFilterCount={activeFilterCount}
             onOpenFilters={() => setSheetOpen(true)}
+            libraries={data.libraries}
+            library={query.library}
+            onLibrary={q.setLibrary}
             view={{
               hideAvailable: prefs.hideAvailable,
               onToggleHideAvailable: prefs.setHideAvailable,

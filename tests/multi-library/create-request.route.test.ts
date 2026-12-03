@@ -57,4 +57,9 @@ describe('POST /api/requests targetLibraryId', () => {
     await post({ audiobook: book });
     expect(creator.createRequestForUser.mock.calls[0][2]).not.toHaveProperty('targetLibraryId');
   });
+
+  it('generateChapters is passed for admins only', async () => {
+    await post({ audiobook: book, generateChapters: true });
+    expect(creator.createRequestForUser.mock.calls[0][2]).toMatchObject({ generateChapters: false }); // role user
+  });
 });

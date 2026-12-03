@@ -36,6 +36,8 @@ const CreateRequestSchema = z.object({
   explicit: z.boolean().optional(),
   /** Multi-library (fork): the Audiobookshelf library to deliver to; omitted or '' = the primary library */
   targetLibraryId: z.string().max(200).optional(),
+  /** Chapters (fork): admins may ask for chapter generation on this request while automatic generation is off */
+  generateChapters: z.boolean().optional(),
 });
 
 /**
@@ -55,7 +57,7 @@ export async function POST(request: NextRequest) {
       const bodyResult = await readJsonBody(req);
       if (!bodyResult.ok) return bodyResult.response;
       const body = bodyResult.data;
-      const { audiobook, explicit, targetLibraryId } = CreateRequestSchema.parse(body);
+      const { audiobook, explicit, targetLibraryId, generateChapters } = CreateRequestSchema.parse(body);
       if (!(await isValidTargetLibrary(targetLibraryId))) {
         return NextResponse.json(
           { error: 'ValidationError', message: 'That library is not one of the configured libraries.' },
@@ -77,6 +79,7 @@ export async function POST(request: NextRequest) {
         bypassIgnore: true,
         explicit: explicit === true && (await isExplicitMarkOn()),
         ...(targetLibraryId !== undefined ? { targetLibraryId } : {}),
+        generateChapters: generateChapters === true && req.user.role === 'admin',
       });
 
       if (!result.success) {

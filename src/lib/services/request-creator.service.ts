@@ -10,6 +10,7 @@
  * cached thumbnail (coverForRequestedBook); automatic callers store the cover they found (sanitized).
  */
 
+import { WANTED_CHAPTER_JOB } from '@/lib/chapters/queue';
 import { prisma } from '@/lib/db';
 import { getJobQueueService } from '@/lib/services/job-queue.service';
 import { findPlexMatch } from '@/lib/utils/audiobook-matcher';
@@ -50,6 +51,8 @@ export interface CreateRequestOptions {
    * Callers validate it first (isValidTargetLibrary).
    */
   targetLibraryId?: string | null;
+  /** Chapters (fork): generate chapters after import even while automatic generation is off (admins) */
+  generateChapters?: boolean;
 }
 
 export type CreateRequestResult =
@@ -324,6 +327,7 @@ export async function createRequestForUser(
             : (replacesRequest?.targetLibraryId ?? null),
           ...(replacesRequest?.customSearchTerms && { customSearchTerms: replacesRequest.customSearchTerms }),
           ...(autoReRequest && { autoRerequestCount: autoReRequest.nextCount }),
+          ...(options.generateChapters && { chapterJob: { ...WANTED_CHAPTER_JOB, updatedAt: new Date().toISOString() } }),
         },
         include: {
           audiobook: true,

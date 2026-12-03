@@ -10,6 +10,7 @@ import { isLocalLoginEnabled } from '@/lib/services/auth/local-account';
 import { RMABLogger } from '@/lib/utils/logger';
 import { EXPLICIT_MARK_SETTING_KEY } from '@/lib/constants/explicit-mark';
 import { EXTRA_LIBRARIES_KEY, parseExtraLibraries } from '@/lib/services/library/target-libraries';
+import { CHAPTER_SETTING_KEYS } from '@/lib/chapters/settings';
 
 const logger = RMABLogger.create('API.Auth.Providers');
 
@@ -55,6 +56,8 @@ export async function GET() {
         explicitMarkEnabled: (await configService.get(EXPLICIT_MARK_SETTING_KEY)) === 'true',
         // Multi-library (fork): lets pages skip the /api/libraries call when there is one library
         hasExtraLibraries: parseExtraLibraries(await configService.get(EXTRA_LIBRARIES_KEY)).length > 0,
+        // Chapters (fork): when off, admins get a per-request "Generate chapters" box
+        chaptersAutomatic: ((await configService.get(CHAPTER_SETTING_KEYS.mode)) ?? 'off') !== 'off',
         providers,
         registrationEnabled: localLoginEnabled && registrationEnabled,
         hasLocalUsers,

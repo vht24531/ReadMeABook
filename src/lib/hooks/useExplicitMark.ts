@@ -20,7 +20,7 @@ import { fetchWithAuth } from '@/lib/utils/api';
 /** SWR key of the public providers response; the settings save revalidates it. */
 export const PROVIDERS_KEY = '/api/auth/providers';
 
-const providersFetcher = async (url: string): Promise<{ backendMode?: string; explicitMarkEnabled?: boolean }> => {
+const providersFetcher = async (url: string): Promise<{ backendMode?: string; explicitMarkEnabled?: boolean; chaptersAutomatic?: boolean }> => {
   const response = await fetch(url);
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   return response.json();
@@ -30,6 +30,15 @@ const providersFetcher = async (url: string): Promise<{ backendMode?: string; ex
 export function useExplicitMarkEnabled(): boolean {
   const { data } = useSWR(PROVIDERS_KEY, providersFetcher, { revalidateOnFocus: false });
   return data?.backendMode === 'audiobookshelf' && data.explicitMarkEnabled === true;
+}
+
+/**
+ * Chapters (fork): true when an admin may tick "Generate chapters" on a new request, i.e. in
+ * Audiobookshelf mode while automatic generation (Settings → Chapters) is off.
+ */
+export function useChapterChoiceEnabled(): boolean {
+  const { data } = useSWR(PROVIDERS_KEY, providersFetcher, { revalidateOnFocus: false });
+  return data?.backendMode === 'audiobookshelf' && data.chaptersAutomatic === false;
 }
 
 export interface SetExplicitResult {

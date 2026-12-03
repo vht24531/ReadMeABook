@@ -36,4 +36,8 @@ export const RequestWithTorrentSchema = z.object({
   }),
   /** Mark the request Explicit (#542); a re-request keeps the replaced request's mark either way */
   explicit: z.boolean().optional(),
+  /** Multi-library (fork): Audiobookshelf library id to add the book to; '' or absent = main library */
+  targetLibraryId: z.string().max(200).optional(),
+  /** Chapters (fork): admins only; generate chapters after import while automatic generation is off */
+  generateChapters: z.boolean().optional(),
 });

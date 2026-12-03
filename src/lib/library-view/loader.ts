@@ -18,6 +18,7 @@ import {
   LIVE_RECENT_WINDOW_MS,
 } from '@/lib/constants/request-statuses';
 import type { LibraryRowRecord, RequestRecord } from './types';
+import { EXTRA_LIBRARIES_KEY, parseExtraLibraries } from '@/lib/services/library/target-libraries';
 
 export const LIBRARY_ROW_SELECT = {
   id: true,
@@ -52,6 +53,7 @@ export const LIBRARY_REQUEST_SELECT = {
   releaseDate: true,
   errorMessage: true,
   deletedAt: true,
+  targetLibraryId: true,
   user: { select: { id: true, plexUsername: true, deletedAt: true } },
   audiobook: {
     select: {
@@ -74,17 +76,27 @@ export const LIBRARY_REQUEST_SELECT = {
 export interface ActiveLibrary {
   backend: 'plex' | 'audiobookshelf';
   libraryId: string | null;
+  /** Multi-library (fork): an extra library is shown (its requests have target_library_id = libraryId) */
+  extra: boolean;
 }
 
-/** The configured library (never audiobookshelf.ebook_library_id, which only picks a scan target). */
-export async function resolveActiveLibrary(): Promise<ActiveLibrary> {
+/**
+ * The library the list shows (never audiobookshelf.ebook_library_id, which only picks a scan target).
+ * `requested` (multi-library, fork): an extra library's id; unknown or absent = the main library.
+ */
+export async function resolveActiveLibrary(requested: string | null = null): Promise<ActiveLibrary> {
   const config = getConfigService();
   const backend = await config.getBackendMode();
   if (backend === 'audiobookshelf') {
-    return { backend, libraryId: (await config.get('audiobookshelf.library_id')) || null };
+    const main = (await config.get('audiobookshelf.library_id')) || null;
+    if (requested && requested !== main) {
+      const extras = parseExtraLibraries(await config.get(EXTRA_LIBRARIES_KEY));
+      if (extras.some((lib) => lib.id === requested)) return { backend, libraryId: requested, extra: true };
+    }
+    return { backend, libraryId: main, extra: false };
   }
   const plex = await config.getPlexConfig();
-  return { backend: 'plex', libraryId: plex.libraryId || null };
+  return { backend: 'plex', libraryId: plex.libraryId || null, extra: false };
 }
 
 /** DB column of every LIBRARY_ROW_SELECT field (the row version hashes exactly these; a test pins it). */
@@ -122,6 +134,7 @@ export const LIBRARY_REQUEST_COLUMNS: {
     releaseDate: 'release_date',
     errorMessage: 'error_message',
     deletedAt: 'deleted_at',
+    targetLibraryId: 'target_library_id',
   },
   user: { id: 'id', plexUsername: 'plex_username', deletedAt: 'deleted_at' },
   audiobook: {
