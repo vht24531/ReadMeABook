@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+#!/usr/local/bin/node
 /**
  * ReadMeABook maintenance helper (fork): in-place updates, rollback, backup and restore.
  * Documentation: documentation/features/self-update.md
@@ -26,6 +26,8 @@ const { execFileSync, spawnSync } = require('child_process');
 const { pipeline } = require('stream/promises');
 
 const HELPER_VERSION = 1;
+// LXC from the OCI image: the environment may lack /usr/local/bin (curl, pg tools and node live in the image PATH)
+process.env.PATH = `/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin${process.env.PATH ? `:${process.env.PATH}` : ''}`;
 const ROOT = process.env.RMAB_ROOT || '/';
 const APP = path.join(ROOT, 'app');
 const CHANNEL = path.join(APP, 'config/maintenance');

@@ -4,6 +4,10 @@
 # a new version. Needs DATABASE_URL (from the environment or /etc/environment) and PostgreSQL up.
 set -e
 
+# Proxmox LXC from the OCI image: `pct set --env` replaces the image environment, and LXC's default
+# PATH has no /usr/local/bin (node, ffmpeg, whisper-cli). Set the image PATH explicitly.
+export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin${PATH:+:$PATH}"
+
 if [ -z "$DATABASE_URL" ] && [ -f /etc/environment ]; then
     set -a
     # shellcheck disable=SC1091

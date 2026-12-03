@@ -1,6 +1,10 @@
 #!/bin/bash
 set -e
 
+# Proxmox LXC from the OCI image: `pct set --env` replaces the image environment, and LXC's default
+# PATH has no /usr/local/bin (node, ffmpeg, whisper-cli). Set the image PATH explicitly.
+export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin${PATH:+:$PATH}"
+
 echo "🚀 ReadMeABook Unified Container Starting..."
 
 # >>> prisma-cli-preflight (dockerfile.unified's build guard runs this exact block)
@@ -391,6 +395,7 @@ export HOSTNAME="0.0.0.0"
 # Persist environment variables for supervisord and child processes
 # PUID/PGID are critical for gosu-based user switching in app-start.sh and redis-start.sh
 cat > /etc/environment <<EOF
+PATH=$PATH
 DATABASE_URL=$DATABASE_URL
 REDIS_URL=$REDIS_URL
 USE_EXTERNAL_POSTGRES=$USE_EXTERNAL_POSTGRES
