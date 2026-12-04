@@ -253,5 +253,32 @@ describe('callAI: requests, effort lookup, OpenAI and custom', () => {
       expect(retryBody).not.toHaveProperty('response_format');
       expect(retryBody.messages[0].content).toContain(SHAPE);
     });
+
+    it('custom: a Claude-backed endpoint refusing a schema feature falls back to the prompt (no minItems sent)', async () => {
+      const claudeProxyError = '{"type":"error","error":{"type":"invalid_request_error","message":"output_config.format.schema: For \'array\' type, \'minItems\' values other than 0 or 1 are not supported (got: [6, ∞])"}}';
+      const { result, fetchMock } = await callChat(
+        'custom',
+        { ok: false, status: 400, text: vi.fn().mockResolvedValue(claudeProxyError) },
+        jsonResponse(chatCompletion(RECS_JSON, 'stop'))
+      );
+      await expect(result).resolves.toEqual(RECS);
+      const firstBody = JSON.parse(fetchMock.mock.calls[0][1].body);
+      expect(JSON.stringify(firstBody.response_format)).not.toMatch(/minItems|maxItems/);
+      expect(JSON.parse(fetchMock.mock.calls[1][1].body)).not.toHaveProperty('response_format');
+    });
+  });
+});
+
+describe('isStructuredOutputRejection', () => {
+  it.each([
+    [400, 'response_format not supported', true],
+    [400, 'output_config.format.schema: minItems not supported', true],
+    [422, 'invalid json_schema', true],
+    [400, 'model not found', false],
+    [500, 'response_format', false],
+    [401, 'invalid schema key', false],
+  ])('%i %s -> %s', async (status, text, expected) => {
+    const { isStructuredOutputRejection } = await import('@/lib/bookdate/helpers');
+    expect(isStructuredOutputRejection(status, text)).toBe(expected);
   });
 });

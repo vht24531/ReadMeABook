@@ -563,6 +563,17 @@ export async function buildAIPrompt(
  * @param prompt - JSON prompt string
  * @returns Parsed AI response with recommendations
  */
+/**
+ * A 400 from an OpenAI-compatible endpoint that refuses the structured-output request itself
+ * (no json_schema support, or a schema feature it doesn't take, e.g. Claude behind a proxy:
+ * "output_config.format.schema: ... minItems"). The call is then retried with the JSON shape
+ * in the prompt instead.
+ */
+export function isStructuredOutputRejection(status: number, errorText: string): boolean {
+  if (status !== 400 && status !== 422) return false;
+  return /response_format|json_schema|output_config|structured output|\bschema\b/i.test(errorText);
+}
+
 export async function callAI(
   provider: string,
   model: string,
@@ -604,8 +615,8 @@ export async function callAI(
               required: ['title', 'author', 'reason'],
               additionalProperties: false,
             },
-            minItems: 15,
-            maxItems: 20,
+            // No minItems/maxItems: Claude-backed OpenAI-compatible endpoints reject minItems > 1
+            // (the 15-20 count is asked for in the prompt)
           },
         },
         required: ['recommendations'],
@@ -817,7 +828,7 @@ export async function callAI(
         logger.error('Custom provider API error', { status: response.status, error: errorText });
 
         // If response_format not supported, retry without it and add instructions to prompt
-        if (errorText.includes('response_format') || errorText.includes('json_schema')) {
+        if (isStructuredOutputRejection(response.status, errorText)) {
           logger.info('Retrying without response_format (provider does not support structured outputs)');
           delete requestBody.response_format;
           requestBody.messages[0].content = systemMessage + ' ' + RECOMMENDATIONS_JSON_INSTRUCTION +
