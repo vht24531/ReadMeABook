@@ -39,6 +39,8 @@ export interface HardcoverCounts {
   rated: number;
   wantToRead: number;
   didNotFinish: number;
+  /** Currently reading or paused */
+  reading?: number;
 }
 
 export interface HardcoverHistory {
@@ -141,6 +143,7 @@ export function countHistory(books: HardcoverEntry[]): HardcoverCounts {
     rated: books.filter((b) => b.rating !== null).length,
     wantToRead: books.filter((b) => b.status === 'want_to_read').length,
     didNotFinish: books.filter((b) => b.status === 'did_not_finish').length,
+    reading: books.filter((b) => b.status === 'reading' || b.status === 'paused').length,
   };
 }
 

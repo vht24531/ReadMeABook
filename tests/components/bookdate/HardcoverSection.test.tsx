@@ -13,7 +13,7 @@ vi.mock('@/lib/utils/api', () => ({ fetchWithAuth }));
 
 const { HardcoverSection } = await import('@/components/bookdate/HardcoverSection');
 
-const counts = { total: 120, read: 90, rated: 70, wantToRead: 25, didNotFinish: 5 };
+const counts = { total: 120, read: 90, rated: 70, wantToRead: 25, didNotFinish: 4, reading: 1 };
 const base = { enabled: true, tokenSource: null as 'own' | 'shelf' | null, counts: null, syncedAt: null };
 
 function setup(over: Partial<React.ComponentProps<typeof HardcoverSection>> = {}) {
@@ -58,7 +58,7 @@ describe('HardcoverSection', () => {
   it('shows the counts; Refresh now updates them', async () => {
     fetchWithAuth.mockResolvedValueOnce({ ok: true, json: async () => ({ counts: { ...counts, total: 121 }, syncedAt: '2026-12-04T12:00:00Z' }) });
     const p = setup({ state: { ...base, tokenSource: 'own', counts, syncedAt: new Date().toISOString() } });
-    expect(screen.getByTestId('bookdate-hardcover-counts').textContent).toMatch(/120 books: 90 read, 70 rated, 25 want to read, 5 did not finish/);
+    expect(screen.getByTestId('bookdate-hardcover-counts').textContent).toMatch(/120 books: 90 read \(70 rated\), 1 reading, 25 want to read, 4 not finished/);
     fireEvent.click(screen.getByText('Refresh now'));
     await waitFor(() => expect(p.onRefreshed).toHaveBeenCalledWith(expect.objectContaining({ counts: expect.objectContaining({ total: 121 }) })));
     expect(fetchWithAuth).toHaveBeenCalledWith('/api/bookdate/hardcover/refresh', { method: 'POST' });

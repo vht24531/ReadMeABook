@@ -16,7 +16,7 @@ import { fetchWithAuth } from '@/lib/utils/api';
 export interface HardcoverState {
   enabled: boolean;
   tokenSource: 'own' | 'shelf' | null;
-  counts: { total: number; read: number; rated: number; wantToRead: number; didNotFinish: number } | null;
+  counts: { total: number; read: number; rated: number; wantToRead: number; didNotFinish: number; reading?: number } | null;
   syncedAt: string | null;
   error?: string;
 }
@@ -108,8 +108,9 @@ export function HardcoverSection({ state, enabled, onEnabledChange, token, onTok
           {c && (
             <div className="rounded-lg bg-gray-50 dark:bg-gray-700/50 p-3 text-gray-700 dark:text-gray-300" data-testid="bookdate-hardcover-counts">
               <div>
-                <strong>{c.total}</strong> books: {c.read} read, {c.rated} rated, {c.wantToRead} want to read
-                {c.didNotFinish ? `, ${c.didNotFinish} did not finish` : ''}
+                <strong>{c.total}</strong> books: {c.read} read ({c.rated} rated)
+                {c.reading ? `, ${c.reading} reading` : ''}, {c.wantToRead} want to read
+                {c.didNotFinish ? `, ${c.didNotFinish} not finished` : ''}
               </div>
               <div className="mt-1 flex items-center gap-3 text-xs text-gray-500 dark:text-gray-400">
                 <span>Fetched {ago(state.syncedAt)} · refreshed daily</span>

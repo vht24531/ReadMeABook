@@ -51,7 +51,7 @@ describe('fetchHardcoverHistory', () => {
       { title: 'Bad Book', author: 'X', status: 'did_not_finish', rating: 1, date: '2025-01-01' },
       { title: 'Unrated', author: 'Y', status: 'read', rating: null, date: '2025-01-01' },
     ]);
-    expect(h.counts).toEqual({ total: 4, read: 2, rated: 2, wantToRead: 1, didNotFinish: 1 });
+    expect(h.counts).toEqual({ total: 4, read: 2, rated: 2, wantToRead: 1, didNotFinish: 1, reading: 0 });
   });
 
   it('pages until a short page', async () => {
