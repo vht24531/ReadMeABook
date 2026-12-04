@@ -9,6 +9,14 @@ import { prisma } from '@/lib/db';
 import { getConfigService } from '@/lib/services/config.service';
 import { RMABLogger } from '@/lib/utils/logger';
 import { readJsonBody } from '@/lib/utils/request-body';
+import { getEncryptionService } from '@/lib/services/encryption.service';
+import {
+  cleanToken,
+  fetchHardcoverHistory,
+  refreshHardcoverHistory,
+  resolveHardcoverToken,
+  type HardcoverCounts,
+} from '@/lib/bookdate/hardcover-history';
 
 const logger = RMABLogger.create('API.BookDate.Preferences');
 
@@ -28,6 +36,10 @@ async function getPreferences(req: AuthenticatedRequest) {
         bookDateFavoriteBookIds: true,
         bookDateCustomPrompt: true,
         bookDateOnboardingComplete: true,
+        bookDateHardcoverEnabled: true,
+        bookDateHardcoverToken: true,
+        bookDateHardcoverHistory: true,
+        bookDateHardcoverSyncedAt: true,
       },
     });
 
@@ -57,6 +69,7 @@ async function getPreferences(req: AuthenticatedRequest) {
       backendCapabilities: {
         supportsRatings,
       },
+      hardcover: await hardcoverView(userId, user),
     });
 
   } catch (error: any) {
@@ -80,7 +93,15 @@ async function updatePreferences(req: AuthenticatedRequest) {
     const bodyResult = await readJsonBody(req);
     if (!bodyResult.ok) return bodyResult.response;
     const body = bodyResult.data;
-    const { libraryScope, favoriteBookIds, customPrompt, onboardingComplete } = body;
+    const { libraryScope, favoriteBookIds, customPrompt, onboardingComplete, hardcoverEnabled, hardcoverToken } = body;
+
+    // Fork: Hardcover reading history
+    if (hardcoverEnabled !== undefined && typeof hardcoverEnabled !== 'boolean') {
+      return NextResponse.json({ error: 'hardcoverEnabled must be true or false' }, { status: 400 });
+    }
+    if (hardcoverToken !== undefined && hardcoverToken !== null && (typeof hardcoverToken !== 'string' || hardcoverToken.length > 4000)) {
+      return NextResponse.json({ error: 'Invalid Hardcover API token' }, { status: 400 });
+    }
 
     // Validate library scope
     if (libraryScope && !['full', 'rated', 'favorites'].includes(libraryScope)) {
@@ -145,6 +166,31 @@ async function updatePreferences(req: AuthenticatedRequest) {
     if (onboardingComplete !== undefined) {
       updateData.bookDateOnboardingComplete = onboardingComplete;
     }
+    // Hardcover (fork): a new token is checked against Hardcover before it is stored; '' / null removes it
+    let hardcoverChanged = false;
+    if (hardcoverToken !== undefined) {
+      const cleaned = typeof hardcoverToken === 'string' ? cleanToken(hardcoverToken) : '';
+      if (cleaned) {
+        try {
+          const history = await fetchHardcoverHistory(cleaned);
+          updateData.bookDateHardcoverToken = getEncryptionService().encrypt(cleaned);
+          updateData.bookDateHardcoverHistory = history as unknown as object;
+          updateData.bookDateHardcoverSyncedAt = new Date();
+        } catch (error) {
+          return NextResponse.json({ error: error instanceof Error ? error.message : 'Hardcover check failed' }, { status: 400 });
+        }
+      } else {
+        updateData.bookDateHardcoverToken = null;
+      }
+      hardcoverChanged = true;
+    }
+    if (hardcoverEnabled !== undefined) {
+      updateData.bookDateHardcoverEnabled = hardcoverEnabled;
+      if (hardcoverEnabled && !hardcoverChanged && !(await resolveHardcoverToken(userId))) {
+        return NextResponse.json({ error: 'Add a Hardcover API token first' }, { status: 400 });
+      }
+      hardcoverChanged = true;
+    }
 
     // Update user preferences
     const updatedUser = await prisma.user.update({
@@ -155,11 +201,31 @@ async function updatePreferences(req: AuthenticatedRequest) {
         bookDateFavoriteBookIds: true,
         bookDateCustomPrompt: true,
         bookDateOnboardingComplete: true,
+        bookDateHardcoverEnabled: true,
+        bookDateHardcoverToken: true,
+        bookDateHardcoverHistory: true,
+        bookDateHardcoverSyncedAt: true,
       },
     });
 
+    // Turned on without a fresh token: fetch now, so the next batch already uses it (a failure
+    // is shown but keeps the setting; generation falls back to the cache or to no history)
+    let hardcoverError: string | undefined;
+    if (hardcoverEnabled === true && hardcoverToken === undefined && !updatedUser.bookDateHardcoverHistory) {
+      try {
+        await refreshHardcoverHistory(userId);
+      } catch (error) {
+        hardcoverError = error instanceof Error ? error.message : String(error);
+      }
+    }
+    // New history = new taste: unswiped cached cards were made without it
+    if (hardcoverChanged) {
+      try { await prisma.bookDateRecommendation.deleteMany({ where: { userId, swipes: { none: {} } } }); } catch { /* next batch replaces them */ }
+    }
+
     return NextResponse.json({
       success: true,
+      hardcover: { ...(await hardcoverView(userId, (await readHardcoverFields(userId)) ?? updatedUser)), ...(hardcoverError ? { error: hardcoverError } : {}) },
       libraryScope: updatedUser.bookDateLibraryScope || 'full',
       favoriteBookIds: updatedUser.bookDateFavoriteBookIds ? JSON.parse(updatedUser.bookDateFavoriteBookIds) : [],
       customPrompt: updatedUser.bookDateCustomPrompt || '', // Always return empty string for UI
@@ -173,6 +239,31 @@ async function updatePreferences(req: AuthenticatedRequest) {
       { status: 500 }
     );
   }
+}
+
+function readHardcoverFields(userId: string) {
+  return prisma.user.findUnique({
+    where: { id: userId },
+    select: { bookDateHardcoverEnabled: true, bookDateHardcoverToken: true, bookDateHardcoverHistory: true, bookDateHardcoverSyncedAt: true },
+  });
+}
+
+/** What the settings show about Hardcover (never the token itself) */
+async function hardcoverView(
+  userId: string,
+  user: { bookDateHardcoverEnabled: boolean; bookDateHardcoverToken: string | null; bookDateHardcoverHistory: unknown; bookDateHardcoverSyncedAt: Date | null },
+) {
+  let shelfToken = false;
+  if (!user.bookDateHardcoverToken) {
+    try { shelfToken = ((await prisma.hardcoverShelf.count({ where: { userId } })) ?? 0) > 0; } catch { /* none */ }
+  }
+  const history = user.bookDateHardcoverHistory as { counts?: HardcoverCounts } | null;
+  return {
+    enabled: user.bookDateHardcoverEnabled === true,
+    tokenSource: user.bookDateHardcoverToken ? 'own' : shelfToken ? 'shelf' : null,
+    counts: history?.counts ?? null,
+    syncedAt: user.bookDateHardcoverSyncedAt?.toISOString() ?? null,
+  };
 }
 
 export async function GET(req: NextRequest) {

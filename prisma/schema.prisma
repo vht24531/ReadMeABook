@@ -49,6 +49,11 @@ model User {
   bookDateFavoriteBookIds    String? @map("bookdate_favorite_book_ids") @db.Text // JSON array of PlexLibrary IDs (max 25)
   bookDateCustomPrompt       String? @map("bookdate_custom_prompt") @db.Text
   bookDateOnboardingComplete Boolean @default(false) @map("bookdate_onboarding_complete")
+  // BookDate + Hardcover reading history (fork): opt-in; own token (encrypted) or the Hardcover shelf token
+  bookDateHardcoverEnabled   Boolean   @default(false) @map("bookdate_hardcover_enabled")
+  bookDateHardcoverToken     String?   @map("bookdate_hardcover_token") @db.Text
+  bookDateHardcoverHistory   Json?     @map("bookdate_hardcover_history") // cached { books, counts }
+  bookDateHardcoverSyncedAt  DateTime? @map("bookdate_hardcover_synced_at")
 
   // Request approval preferences
   autoApproveRequests Boolean? @map("auto_approve_requests") // null = use global setting, true = auto-approve, false = require approval

@@ -7,6 +7,7 @@
 
 import { useState, useEffect } from 'react';
 import { BookPickerModal } from './BookPickerModal';
+import { HardcoverSection, type HardcoverState } from './HardcoverSection';
 
 interface SettingsWidgetProps {
   isOpen: boolean;
@@ -24,6 +25,10 @@ export function SettingsWidget({ isOpen, onClose, isOnboarding = false, onOnboar
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  // Fork: Hardcover reading history
+  const [hardcover, setHardcover] = useState<HardcoverState>({ enabled: false, tokenSource: null, counts: null, syncedAt: null });
+  const [hardcoverEnabled, setHardcoverEnabled] = useState(false);
+  const [hardcoverToken, setHardcoverToken] = useState('');
   const [backendCapabilities, setBackendCapabilities] = useState<{
     supportsRatings: boolean;
   }>({
@@ -58,6 +63,11 @@ export function SettingsWidget({ isOpen, onClose, isOnboarding = false, onOnboar
       setFavoriteBookIds(data.favoriteBookIds || []);
       setCustomPrompt(data.customPrompt || '');
       setBackendCapabilities(data.backendCapabilities || { supportsRatings: true });
+      if (data.hardcover) {
+        setHardcover(data.hardcover);
+        setHardcoverEnabled(!!data.hardcover.enabled);
+      }
+      setHardcoverToken('');
     } catch (error: any) {
       console.error('Load preferences error:', error);
       setError(error.message || 'Failed to load preferences');
@@ -91,6 +101,9 @@ export function SettingsWidget({ isOpen, onClose, isOnboarding = false, onOnboar
           favoriteBookIds: libraryScope === 'favorites' ? favoriteBookIds : undefined,
           customPrompt: trimmedPrompt || null, // Send null if empty
           onboardingComplete: isOnboarding ? true : undefined,
+          // only a change is sent: a change drops the cached cards so the next batch uses it
+          hardcoverEnabled: hardcoverEnabled !== hardcover.enabled ? hardcoverEnabled : undefined,
+          hardcoverToken: hardcoverToken.trim() ? hardcoverToken.trim() : undefined,
         }),
       });
 
@@ -99,7 +112,14 @@ export function SettingsWidget({ isOpen, onClose, isOnboarding = false, onOnboar
         throw new Error(data.error || 'Failed to save preferences');
       }
 
-      setSuccessMessage('Preferences saved successfully!');
+      let saved: { hardcover?: HardcoverState } = {};
+      try { saved = (await response.json()) ?? {}; } catch { /* no body */ }
+      if (saved.hardcover) {
+        setHardcover(saved.hardcover);
+        setHardcoverEnabled(!!saved.hardcover.enabled);
+        setHardcoverToken('');
+      }
+      setSuccessMessage(saved.hardcover?.error ? 'Saved, but Hardcover could not be read yet' : 'Preferences saved successfully!');
 
       // If this is onboarding, call the completion callback after a short delay
       if (isOnboarding && onOnboardingComplete) {
@@ -266,6 +286,16 @@ export function SettingsWidget({ isOpen, onClose, isOnboarding = false, onOnboar
                   </label>
                 </div>
               </div>
+
+              {/* Hardcover reading history (fork) */}
+              <HardcoverSection
+                state={hardcover}
+                enabled={hardcoverEnabled}
+                onEnabledChange={setHardcoverEnabled}
+                token={hardcoverToken}
+                onTokenChange={setHardcoverToken}
+                onRefreshed={(next) => setHardcover((h) => ({ ...h, ...next }))}
+              />
 
               {/* Custom Prompt */}
               <div className="mb-6">

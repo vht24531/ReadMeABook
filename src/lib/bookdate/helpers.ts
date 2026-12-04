@@ -3,6 +3,7 @@
  * Documentation: documentation/features/bookdate-prd.md
  */
 
+import { selectForPrompt, type HardcoverHistory } from './hardcover-history';
 import { prisma } from '@/lib/db';
 import { getEncryptionService } from '@/lib/services/encryption.service';
 import { getConfigService } from '@/lib/services/config.service';
@@ -496,7 +497,9 @@ export async function getUserRecentSwipes(
  */
 export async function buildAIPrompt(
   userId: string,
-  config: { libraryScope: string; customPrompt?: string | null }
+  config: { libraryScope: string; customPrompt?: string | null },
+  /** Fork: the user's Hardcover reading history (null = off or unavailable) */
+  hardcover: HardcoverHistory | null = null,
 ): Promise<string> {
   const libraryBooks = await getUserLibraryBooks(
     userId,
@@ -510,6 +513,7 @@ export async function buildAIPrompt(
     swipeHistory: swipeHistory.length,
     customPrompt: config.customPrompt ? 'Yes' : 'No',
     libraryScope: config.libraryScope,
+    hardcoverBooks: hardcover?.books.length ?? 0,
   });
 
   let instructions =
@@ -533,9 +537,23 @@ export async function buildAIPrompt(
       'Find books that capture the essence of what makes these favorites special to the user.';
   }
 
+  const readingHistory = hardcover && hardcover.books.length ? selectForPrompt(hardcover) : null;
+  if (readingHistory) {
+    instructions += '\n\n' +
+      'READING HISTORY (from Hardcover, the user\'s book tracker; ratings are 0.5-5 stars): ' +
+      'this is the strongest signal of the user\'s taste, stronger than the library list. ' +
+      '"loved" (4-5 stars) shows what they enjoy most: find books with similar themes, tone and style. ' +
+      '"disliked" (2 stars or less, or did not finish) shows what to avoid. ' +
+      '"recently_read" shows current interests; "currently_reading" and "want_to_read_sample" show what they already plan to read. ' +
+      `The user has ${hardcover!.counts.total} books in their history (${hardcover!.counts.read} read); ` +
+      'NEVER recommend any book they have read, are reading, did not finish or want to read, ' +
+      'and only books that exist as audiobooks.';
+  }
+
   const prompt = {
     task: 'recommend_audiobooks',
     user_context: {
+      ...(readingHistory ? { reading_history: readingHistory } : {}),
       library_books: libraryBooks.slice(0, 40),
       swipe_history: swipeHistory.map(s => ({
         title: s.title,

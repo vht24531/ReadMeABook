@@ -63,9 +63,17 @@ vi.mock('@/lib/services/job-queue.service', () => ({
 
 vi.mock('@/lib/bookdate/helpers', () => bookdateHelpersMock);
 
+// Fork: Hardcover history (real knownBooks, stubbed fetch)
+const hardcoverMock = vi.hoisted(() => ({ history: null as unknown }));
+vi.mock('@/lib/bookdate/hardcover-history', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/bookdate/hardcover-history')>()),
+  getHardcoverHistoryForUser: vi.fn(async () => hardcoverMock.history),
+}));
+
 describe('BookDate routes', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    hardcoverMock.history = null;
     // Right swipes run the real library check (findPlexMatch); default: book not in the library
     prismaMock.plexLibrary.findMany.mockResolvedValue([]);
     authRequest = { user: { id: 'user-1', role: 'admin' }, json: vi.fn() };
@@ -628,6 +636,43 @@ describe('BookDate routes', () => {
     expect(payload.source).toBe('generated');
     expect(prismaMock.bookDateRecommendation.createMany).toHaveBeenCalled();
     expect(payload.recommendations).toHaveLength(1);
+  });
+
+  it('generate (fork): books in the Hardcover history are dropped, before and after the Audible match; the history reaches the prompt', async () => {
+    hardcoverMock.history = {
+      books: [
+        { title: 'Project Hail Mary', author: 'Andy Weir', status: 'read', rating: 5, date: null },
+        { title: 'Dune', author: 'Frank Herbert', status: 'want_to_read', rating: null, date: null },
+      ],
+      counts: { total: 2, read: 1, rated: 1, wantToRead: 1, didNotFinish: 0 },
+    };
+    prismaMock.bookDateConfig.findFirst.mockResolvedValueOnce({ isVerified: true, isEnabled: true, provider: 'openai', model: 'gpt', apiKey: 'enc-key', baseUrl: null });
+    prismaMock.user.findUnique.mockResolvedValueOnce({ bookDateLibraryScope: 'full', bookDateCustomPrompt: null });
+    bookdateHelpersMock.buildAIPrompt.mockResolvedValueOnce('{}');
+    bookdateHelpersMock.callAI.mockResolvedValueOnce({
+      recommendations: [
+        { title: 'Project Hail Mary', author: 'Andy Weir', reason: 'r' },
+        { title: 'Dune Book One', author: 'Frank Herbert', reason: 'r' },
+        { title: 'Recursion', author: 'Blake Crouch', reason: 'r' },
+      ],
+    });
+    bookdateHelpersMock.isAlreadySwiped.mockResolvedValue(false);
+    bookdateHelpersMock.isInLibrary.mockResolvedValue(false);
+    bookdateHelpersMock.isAlreadyRequested.mockResolvedValue(false);
+    const match = (title: string, author: string, asin: string) => ({ asin, title, author, narrator: null, rating: null, description: null, coverUrl: null });
+    bookdateHelpersMock.matchToAudnexus
+      .mockResolvedValueOnce(match('Dune', 'Frank Herbert', 'D1'))        // AI said "Dune Book One"; Audible says Dune
+      .mockResolvedValueOnce(match('Recursion', 'Blake Crouch', 'R1'));
+    (prismaMock.bookDateRecommendation as any).createMany = vi.fn().mockResolvedValueOnce({ count: 1 });
+    prismaMock.bookDateRecommendation.findMany.mockResolvedValueOnce([{ id: 'rec-r' }]);
+
+    const { POST } = await import('@/app/api/bookdate/generate/route');
+    await POST({} as any);
+
+    expect(bookdateHelpersMock.buildAIPrompt.mock.calls[0][2]).toBe(hardcoverMock.history);
+    expect(bookdateHelpersMock.matchToAudnexus).toHaveBeenCalledTimes(2); // PHM dropped before the lookup
+    const saved = (prismaMock.bookDateRecommendation.createMany as any).mock.calls[0][0].data;
+    expect(saved.map((r: { title: string }) => r.title)).toEqual(['Recursion']);
   });
 
   it('returns 400 when swipe payload is missing fields', async () => {

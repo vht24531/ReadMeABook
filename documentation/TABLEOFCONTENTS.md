@@ -145,6 +145,7 @@
 - **Library scopes (full, rated, favorites)** → [features/bookdate.md](features/bookdate.md)
 - **Pick my favorites (book selection modal)** → [features/bookdate.md](features/bookdate.md)
 - **Setup wizard integration, settings** → [features/bookdate.md](features/bookdate.md)
+- **Hardcover reading history (fork: ratings, want-to-read exclusion)** → [features/bookdate-hardcover.md](features/bookdate-hardcover.md)
 - **Card stack animations (3-card stack, swipe animations)** → [features/bookdate-animations.md](features/bookdate-animations.md)
 - **Library thumbnail caching** → [features/library-thumbnail-cache.md](features/library-thumbnail-cache.md)
 

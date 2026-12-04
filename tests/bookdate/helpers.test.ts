@@ -768,6 +768,33 @@ describe('BookDate helpers', () => {
     ]);
   });
 
+  it('Hardcover history (fork): adds reading_history and the never-recommend instruction; absent without it', async () => {
+    configMock.getBackendMode.mockResolvedValue('audiobookshelf');
+    configMock.get.mockResolvedValue('abs-lib-1');
+    prismaMock.user.findUnique.mockResolvedValue({ plexId: 'local-1' });
+    prismaMock.plexLibrary.findMany.mockResolvedValue([]);
+    prismaMock.bookDateSwipe.findMany.mockResolvedValue([]);
+    const books = [
+      { title: 'Loved', author: 'A', status: 'read' as const, rating: 5, date: '2024-01-01' },
+      { title: 'Hated', author: 'B', status: 'did_not_finish' as const, rating: null, date: '2024-02-01' },
+      { title: 'Wanted', author: 'C', status: 'want_to_read' as const, rating: null, date: '2024-03-01' },
+    ];
+    const history = { books, counts: { total: 3, read: 1, rated: 1, wantToRead: 1, didNotFinish: 1 } };
+
+    const { buildAIPrompt } = await import('@/lib/bookdate/helpers');
+    const withHistory = JSON.parse(await buildAIPrompt('user-1', { libraryScope: 'full', customPrompt: null }, history));
+    expect(withHistory.user_context.reading_history.loved).toEqual([{ title: 'Loved', author: 'A', rating: 5 }]);
+    expect(withHistory.user_context.reading_history.disliked[0]).toMatchObject({ title: 'Hated', did_not_finish: true });
+    expect(withHistory.user_context.reading_history.want_to_read_sample).toEqual([{ title: 'Wanted', author: 'C' }]);
+    expect(withHistory.instructions).toMatch(/READING HISTORY/);
+    expect(withHistory.instructions).toMatch(/NEVER recommend any book they have read, are reading, did not finish or want to read/);
+    expect(withHistory.instructions).toMatch(/3 books in their history/);
+
+    const without = JSON.parse(await buildAIPrompt('user-1', { libraryScope: 'full', customPrompt: null }));
+    expect(without.user_context).not.toHaveProperty('reading_history');
+    expect(without.instructions).not.toMatch(/READING HISTORY/);
+  });
+
   it('adds favorites instruction to the AI prompt when using favorites scope', async () => {
     configMock.getBackendMode.mockResolvedValue('audiobookshelf');
     configMock.get.mockResolvedValue('abs-lib-1');

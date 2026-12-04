@@ -14,6 +14,7 @@ import {
   isAlreadyRequested,
   isAlreadySwiped,
 } from '@/lib/bookdate/helpers';
+import { getHardcoverHistoryForUser, knownBooks } from '@/lib/bookdate/hardcover-history';
 import { RMABLogger } from '@/lib/utils/logger';
 
 const logger = RMABLogger.create('API.BookDate.Recommendations');
@@ -79,7 +80,10 @@ async function handler(req: AuthenticatedRequest) {
 
     // Build prompt and call AI
     logger.info('Generating new recommendations for user', { userId });
-    const prompt = await buildAIPrompt(userId, userPreferences);
+    // Fork: the user's Hardcover history (opt-in) feeds the prompt and the "already known" filter
+    const hardcover = await getHardcoverHistoryForUser(userId);
+    const knownOnHardcover = knownBooks(hardcover);
+    const prompt = await buildAIPrompt(userId, userPreferences, hardcover);
     const aiResponse = await callAI(config.provider, config.model, config.apiKey, prompt, config.baseUrl);
 
     if (!aiResponse.recommendations || !Array.isArray(aiResponse.recommendations)) {
@@ -95,6 +99,12 @@ async function handler(req: AuthenticatedRequest) {
     for (const rec of aiResponse.recommendations) {
       if (!rec.title || !rec.author) {
         logger.warn('Skipping recommendation with missing title or author');
+        continue;
+      }
+
+      // Fork: already in the user's Hardcover library (read, reading, DNF or want to read)
+      if (knownOnHardcover.has(rec.title, rec.author)) {
+        logger.debug('Skipping book from the Hardcover history', { title: rec.title });
         continue;
       }
 
@@ -116,6 +126,11 @@ async function handler(req: AuthenticatedRequest) {
 
         if (!audnexusMatch) {
           logger.warn('No Audnexus match', { title: rec.title, author: rec.author });
+          continue;
+        }
+
+        // Fork: the matched Audible title may differ from the AI's (subtitle, series name)
+        if (knownOnHardcover.has(audnexusMatch.title, audnexusMatch.author)) {
           continue;
         }
 
