@@ -10,6 +10,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
+import { boundedArray } from '@/lib/utils/zod-validation';
 import { requireAuth, AuthenticatedRequest } from '@/lib/middleware/auth';
 import { prisma } from '@/lib/db';
 import { readJsonBody } from '@/lib/utils/request-body';
@@ -33,9 +34,9 @@ const result = z.object({
   language: z.string().max(60).optional(),
   year: z.number().int().optional(),
   coverUrl: z.string().url().startsWith('https://').max(1000).optional(),
-  sources: z.array(sourceEntry).min(1).max(4),
+  sources: boundedArray(sourceEntry, 4, { min: 1 }),
 });
-const body = z.object({ result, alternatives: z.array(result).max(5).optional() });
+const body = z.object({ result, alternatives: boundedArray(result, 5).optional() });
 
 /** Matching source kinds: a zlibrary entry needs an {id, hash} ref, a libgen entry an {md5} ref */
 function refsMatch(entries: z.infer<typeof sourceEntry>[]): boolean {

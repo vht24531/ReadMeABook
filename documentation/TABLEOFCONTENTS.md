@@ -70,6 +70,7 @@
 - **Audible language filter (admin setting, hidden counts, BookDate/shelf sync single pick)** → [integrations/audible-language-filter.md](integrations/audible-language-filter.md)
 
 ## E-book Support (First-Class)
+- **Ebook downloads (fork): Z-Library + Library Genesis search, download to device, retention** → [features/ebook-downloads.md](features/ebook-downloads.md)
 - **First-class ebook requests, separate tracking** → [integrations/ebook-sidecar.md](integrations/ebook-sidecar.md)
 - **Multi-source ebook downloads (Anna's Archive + Indexer Search)** → [integrations/ebook-sidecar.md](integrations/ebook-sidecar.md)
 - **Ebook indexer search (Prowlarr with ebook categories)** → [integrations/ebook-sidecar.md](integrations/ebook-sidecar.md#flow-indexer-search)

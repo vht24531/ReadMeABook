@@ -82,7 +82,9 @@ describe('SchedulerService', () => {
     const service = new SchedulerService();
     await service.start();
 
-    expect(prismaMock.scheduledJob.create).toHaveBeenCalledTimes(10);
+    // 10 upstream defaults + the fork's 'Remove Expired Ebooks'
+    expect(prismaMock.scheduledJob.create).toHaveBeenCalledTimes(11);
+    expect(prismaMock.scheduledJob.create).toHaveBeenCalledWith({ data: expect.objectContaining({ type: 'ebook_cleanup', schedule: '30 3 * * *', enabled: true }) });
     expect(jobQueueMock.addRepeatableJob).toHaveBeenCalledWith(
       'audible_refresh',
       { scheduledJobId: 'job-1' },
