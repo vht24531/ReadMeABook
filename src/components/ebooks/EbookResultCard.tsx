@@ -60,7 +60,7 @@ export function EbookResultCard({ result: r, busy, queued, onDownload }: Props) 
                 : 'bg-blue-600 hover:bg-blue-700 text-white disabled:opacity-60'
             )}
           >
-            {queued ? 'Added' : busy ? 'Adding…' : 'Download'}
+            {queued ? 'In My ebooks' : busy ? 'Adding…' : 'Download'}
           </button>
         </div>
       </div>

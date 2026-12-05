@@ -29,6 +29,11 @@ import {
 const FORMATS = ['epub', 'pdf', 'mobi', 'azw3', 'fb2', 'any'];
 const SOURCE_NAMES: Record<string, string> = { zlibrary: 'Z-Library', libgen: 'Library Genesis' };
 
+/** Same title + format + size = the file already in My ebooks */
+function sig(title: string, format: string, size?: number | null): string {
+  return `${title.toLowerCase().trim()}|${format}|${size ?? ''}`;
+}
+
 function errorMessage(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
@@ -50,6 +55,11 @@ function EbooksContent() {
     const t = setTimeout(() => setQuery(input), 600);
     return () => clearTimeout(t);
   }, [input]);
+
+  const downloadedKeys = useMemo(
+    () => new Set(downloads.filter((d) => d.status !== 'failed').map((d) => sig(d.title, d.format, d.sizeBytes))),
+    [downloads]
+  );
 
   const failedSources = useMemo(
     () => Object.entries(data?.sources ?? {}).filter(([, s]) => s && !s.ok),
@@ -106,16 +116,16 @@ function EbooksContent() {
   const showOwner = user?.role === 'admin' && downloads.some((d) => d.user && d.user.id !== user.id);
 
   return (
-    <main className="container mx-auto px-4 py-8 max-w-6xl">
+    <main className="container mx-auto px-4 py-8 max-w-6xl space-y-6">
+      <div className="space-y-1">
+        <h1 className="text-3xl font-bold text-gray-900 dark:text-gray-100">Ebooks</h1>
+        <p className="text-sm text-gray-600 dark:text-gray-400">
+          Search Z-Library and Library Genesis. Downloaded files stay here
+          {status.retentionDays > 0 ? ` for ${status.retentionDays} days` : ' until you delete them'}; save them on any device.
+        </p>
+      </div>
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_340px]">
         <section className="space-y-5 min-w-0 order-2 lg:order-1">
-          <div className="space-y-1">
-            <h1 className="text-3xl font-bold text-gray-900 dark:text-gray-100">Ebooks</h1>
-            <p className="text-sm text-gray-600 dark:text-gray-400">
-              Search Z-Library and Library Genesis. Downloaded files stay here
-              {status.retentionDays > 0 ? ` for ${status.retentionDays} days` : ' until you delete them'}; save them on any device.
-            </p>
-          </div>
           <form onSubmit={(e) => { e.preventDefault(); setQuery(input); }} className="flex flex-col sm:flex-row gap-2">
             <div className="relative flex-1">
               <svg className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
@@ -165,7 +175,7 @@ function EbooksContent() {
                 <p className="text-xs text-gray-500 dark:text-gray-400">{data.results.length} files</p>
                 <ul className="grid gap-3 sm:grid-cols-2">
                   {data.results.map((r) => (
-                    <EbookResultCard key={r.key} result={r} busy={busy === r.key} queued={added.has(r.key)} onDownload={() => download(r.key)} />
+                    <EbookResultCard key={r.key} result={r} busy={busy === r.key} queued={added.has(r.key) || downloadedKeys.has(sig(r.title, r.format, r.sizeBytes))} onDownload={() => download(r.key)} />
                   ))}
                 </ul>
               </>

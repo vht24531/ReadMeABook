@@ -53,8 +53,8 @@ export function EbookDownloadItem({ item: d, showOwner, onSave, onDelete, onRetr
             {d.status === 'ready' ? 'Ready' : d.status === 'failed' ? 'Failed' : d.status === 'queued' ? 'Waiting' : `Downloading ${d.progress}%`}
           </span>
         </div>
-        <p className="mt-1 text-[11px] text-gray-500 dark:text-gray-400">
-          <span className="uppercase font-semibold">{d.format}</span>
+        <p className="mt-1 text-xs text-gray-600 dark:text-gray-400">
+          <span className="px-1.5 py-0.5 rounded font-semibold uppercase bg-blue-50 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300">{d.format}</span>
           {d.sizeBytes ? ` · ${formatBytes(d.sizeBytes)}` : ''}
           {d.language ? ` · ${d.language[0].toUpperCase()}${d.language.slice(1)}` : ''}
           {d.status === 'ready' ? ` · ${d.sourceLabel}` : ''}
