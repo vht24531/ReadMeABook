@@ -1,0 +1,71 @@
+/**
+ * Ebook search (fork): merging copies across sources and ranking.
+ */
+
+import { describe, expect, it } from 'vitest';
+import { matchScore, mergeCandidates, rankResults, searchEbooks } from '@/lib/ebooks/search';
+import { EbookSourceError, type EbookCandidate, type EbookSource } from '@/lib/ebooks/types';
+
+const c = (over: Partial<EbookCandidate>): EbookCandidate => ({
+  source: 'libgen',
+  ref: { md5: 'a'.repeat(32) },
+  title: 'Project Hail Mary',
+  author: 'Andy Weir',
+  format: 'epub',
+  identifiers: [],
+  ...over,
+});
+
+describe('mergeCandidates', () => {
+  it('one result per MD5, LibGen tried before Z-Library, Z-Library metadata kept', () => {
+    const md5 = 'b'.repeat(32);
+    const merged = mergeCandidates([
+      c({ source: 'zlibrary', ref: { id: 1, hash: 'h' }, md5, title: 'Project Hail Mary', coverUrl: 'https://cover', identifiers: ['ASIN1'] }),
+      c({ source: 'libgen', ref: { md5 }, md5, title: 'Weir - project hail mary', identifiers: ['978'] }),
+      c({ source: 'libgen', ref: { md5: 'c'.repeat(32) }, md5: 'c'.repeat(32) }),
+    ]);
+    expect(merged).toHaveLength(2);
+    const both = merged.find((m) => m.sources.length === 2)!;
+    expect(both.sources.map((s) => s.source)).toEqual(['libgen', 'zlibrary']);
+    expect(both.title).toBe('Project Hail Mary');
+    expect(both.coverUrl).toBe('https://cover');
+    expect(both.identifiers.sort()).toEqual(['978', 'ASIN1']);
+  });
+
+  it('drops entries without a format', () => {
+    expect(mergeCandidates([c({ format: '' })])).toHaveLength(0);
+  });
+});
+
+describe('ranking', () => {
+  it('scores title/author word matches', () => {
+    expect(matchScore('project hail mary weir', { title: 'Project Hail Mary', author: 'Andy Weir' })).toBe(100);
+    expect(matchScore('project hail mary', { title: 'The Martian', author: 'Andy Weir' })).toBeLessThan(30);
+  });
+
+  it('prefers the wanted format and language, pushes absurd sizes down', () => {
+    const r = rankResults(
+      'project hail mary',
+      mergeCandidates([
+        c({ ref: { md5: '1'.repeat(32) }, md5: '1'.repeat(32), format: 'pdf', language: 'english' }),
+        c({ ref: { md5: '2'.repeat(32) }, md5: '2'.repeat(32), format: 'epub', language: 'german' }),
+        c({ ref: { md5: '3'.repeat(32) }, md5: '3'.repeat(32), format: 'epub', language: 'english', sizeBytes: 500 }),
+        c({ ref: { md5: '4'.repeat(32) }, md5: '4'.repeat(32), format: 'epub', language: 'english', sizeBytes: 2_000_000 }),
+      ]),
+      { format: 'epub', language: 'english' }
+    );
+    expect(r[0].key).toBe(`md5:${'4'.repeat(32)}`);
+    expect(r.at(-1)!.key).not.toBe(`md5:${'4'.repeat(32)}`);
+  });
+});
+
+describe('searchEbooks', () => {
+  it('searches all sources; one failing source is reported, the others still return', async () => {
+    const ok: EbookSource = { id: 'libgen', search: async () => [c({})], open: async () => { throw new Error('x'); } };
+    const bad: EbookSource = { id: 'zlibrary', search: async () => { throw new EbookSourceError('Z-Library: Invalid credentials', 'auth'); }, open: async () => { throw new Error('x'); } };
+    const out = await searchEbooks([bad, ok], { query: 'project hail mary' });
+    expect(out.results).toHaveLength(1);
+    expect(out.sources.libgen).toEqual({ ok: true, count: 1 });
+    expect(out.sources.zlibrary).toMatchObject({ ok: false, kind: 'auth', error: 'Z-Library: Invalid credentials' });
+  });
+});

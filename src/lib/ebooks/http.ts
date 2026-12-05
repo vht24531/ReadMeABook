@@ -19,7 +19,7 @@ export function parseDomains(raw: string | null | undefined, fallback: readonly 
   const list = (raw ?? '')
     .split(/[\s,]+/)
     .map((d) => d.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, ''))
-    .filter((d) => /^[a-z0-9.-]+(:\d+)?$/.test(d));
+    .filter((d) => /^(localhost|[a-z0-9-]+(\.[a-z0-9-]+)+)(:\d+)?$/.test(d));
   const out = [...new Set(list)];
   return out.length ? out : [...fallback];
 }
