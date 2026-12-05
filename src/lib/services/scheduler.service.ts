@@ -26,7 +26,7 @@ const STALE_NAME_REWRITES: ReadonlyArray<{
   { type: 'plex_recently_added_check', staleName: 'Plex Recently Added Check', neutralName: 'Recently Added Check' },
 ];
 
-export type ScheduledJobType = 'plex_library_scan' | 'plex_recently_added_check' | 'audible_refresh' | 'retry_missing_torrents' | 'retry_failed_imports' | 'find_missing_ebooks' | 'cleanup_seeded_torrents' | 'monitor_rss_feeds' | 'sync_reading_shelves' | 'check_watched_lists';
+export type ScheduledJobType = 'plex_library_scan' | 'plex_recently_added_check' | 'audible_refresh' | 'retry_missing_torrents' | 'retry_failed_imports' | 'find_missing_ebooks' | 'cleanup_seeded_torrents' | 'monitor_rss_feeds' | 'sync_reading_shelves' | 'check_watched_lists' | 'ebook_cleanup';
 
 export interface ScheduledJob {
   id: string;
@@ -179,6 +179,14 @@ export class SchedulerService {
         type: 'check_watched_lists' as ScheduledJobType,
         schedule: '0 0 * * *', // Daily at midnight (every 24 hours)
         enabled: true, // Enable by default
+        payload: {},
+      },
+      {
+        // Fork: deletes downloaded ebooks older than the retention period (Settings → Ebooks)
+        name: 'Remove Expired Ebooks',
+        type: 'ebook_cleanup' as ScheduledJobType,
+        schedule: '30 3 * * *', // Daily at 03:30
+        enabled: true,
         payload: {},
       },
     ];
@@ -490,6 +498,9 @@ export class SchedulerService {
         break;
       case 'check_watched_lists':
         bullJobId = await this.triggerCheckWatchedLists(job);
+        break;
+      case 'ebook_cleanup':
+        bullJobId = await this.jobQueue.addEbookCleanupJob(job.id);
         break;
       default:
         throw new Error(`Unknown job type: ${job.type}`);

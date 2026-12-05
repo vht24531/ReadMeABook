@@ -80,6 +80,7 @@ model User {
   // Relations
   requests                Request[]
   bookDateRecommendations BookDateRecommendation[]
+  ebookDownloads          EbookDownload[]
   bookDateSwipes          BookDateSwipe[]
   goodreadsShelves        GoodreadsShelf[]
   hardcoverShelves        HardcoverShelf[]
@@ -851,4 +852,38 @@ model DataMigration {
   executedAt DateTime @default(now()) @map("executed_at")
 
   @@map("_data_migrations")
+}
+
+// Ebook downloads (fork): standalone ebooks fetched from Z-Library or LibGen into RMAB, downloadable to a
+// device and deleted after the retention period (ebooks.retention_days, counted from completedAt).
+model EbookDownload {
+  id           String    @id @default(uuid())
+  userId       String    @map("user_id")
+  title        String
+  author       String    @default("")
+  // Source of the file that is (or will be) downloaded: 'zlibrary' | 'libgen'
+  source       String
+  // { id, hash } for Z-Library, { md5 } for LibGen
+  sourceRef    Json      @map("source_ref")
+  // Other files of the same book, tried in order when this one fails ([{ source, ref, format, ... }])
+  alternatives Json      @default("[]")
+  format       String
+  sizeBytes    Int?      @map("size_bytes")
+  language     String?
+  year         Int?
+  coverUrl     String?   @map("cover_url")
+  // queued | downloading | ready | failed
+  status       String    @default("queued")
+  progress     Int       @default(0)
+  errorMessage String?   @map("error_message") @db.Text
+  fileName     String?   @map("file_name")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+  completedAt  DateTime? @map("completed_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([status])
+  @@map("ebook_downloads")
 }

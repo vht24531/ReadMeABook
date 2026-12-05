@@ -42,6 +42,7 @@ const JOB_DESCRIPTIONS: Record<string, string> = {
   monitor_rss_feeds: 'Watches indexer RSS feeds for matches against pending requests.',
   sync_reading_shelves: 'Pulls new books from your Goodreads/Hardcover shelves.',
   check_watched_lists: 'Checks watched series & authors for new releases.',
+  ebook_cleanup: 'Deletes downloaded ebooks older than the retention period set in Settings → Ebooks.',
 };
 
 function AdminJobsPageContent() {

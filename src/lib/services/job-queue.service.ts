@@ -40,6 +40,9 @@ export type JobType =
   | 'search_ebook'
   | 'start_direct_download'
   | 'monitor_direct_download'
+  // Ebook downloads (fork): standalone ebooks from Z-Library / LibGen
+  | 'ebook_download'
+  | 'ebook_cleanup'
   | 'generate_chapters'
   | 'deliver_to_abs';
 
@@ -493,6 +496,18 @@ export class JobQueueService {
       const { processMonitorDirectDownload } = await import('../processors/direct-download.processor');
       return await processMonitorDirectDownload(job.data);
     });
+
+    // Ebook downloads (fork): one file at a time; cleanup removes expired files
+    this.queue.process('ebook_download', 1, async (job: BullJob) => {
+      const { processEbookDownload } = await import('../ebooks/download');
+      return await processEbookDownload(job.data as { downloadId: string });
+    });
+
+    this.queue.process('ebook_cleanup', 1, async (job: BullJob) => {
+      const { processEbookCleanup } = await import('../ebooks/download');
+      await this.ensureJobRecord(job, 'ebook_cleanup');
+      return await processEbookCleanup();
+    });
   }
 
   /**
@@ -771,6 +786,16 @@ export class JobQueueService {
   /**
    * Chapter generation (fork). `waits` counts retries while the Audiobookshelf item is not linked yet.
    */
+  /** Ebook downloads (fork): fetch one ebook file into RMAB */
+  async addEbookDownloadJob(downloadId: string): Promise<string> {
+    return await this.addJob('ebook_download', { downloadId }, { priority: 5, attempts: 1 });
+  }
+
+  /** Ebook downloads (fork): delete files past the retention period */
+  async addEbookCleanupJob(scheduledJobId?: string): Promise<string> {
+    return await this.addJob('ebook_cleanup', { scheduledJobId }, { priority: 8, attempts: 1 });
+  }
+
   async addGenerateChaptersJob(requestId: string, phase: 'import' | 'manual' | 'apply', waits = 0, delayMs = 0): Promise<string> {
     return await this.addJob(
       'generate_chapters',
