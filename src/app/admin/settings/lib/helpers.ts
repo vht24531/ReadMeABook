@@ -279,6 +279,7 @@ export const getTabValidation = (
     case 'paths':
       return validated.paths && pathsPlacementConflict(settings) === null;
     case 'ebook':
+    case 'ebooks':
     case 'bookdate':
     case 'api':
     case 'system':
@@ -298,6 +299,7 @@ export const getTabs = (backendMode: 'plex' | 'audiobookshelf') => [
   { id: 'download' as const, label: 'Download Client', icon: '⬇️' },
   { id: 'paths' as const, label: 'Paths', icon: '📁' },
   { id: 'ebook' as const, label: 'E-book Sidecar', icon: '📖' },
+  { id: 'ebooks' as const, label: 'Ebooks', icon: '📚' },
   { id: 'bookdate' as const, label: 'BookDate', icon: '📚' },
   { id: 'notifications' as const, label: 'Notifications', icon: '🔔' },
   { id: 'api' as const, label: 'API', icon: '🔑' },

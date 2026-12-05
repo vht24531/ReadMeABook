@@ -135,6 +135,13 @@ vi.mock('@/lib/processors/direct-download.processor', () => ({
   processMonitorDirectDownload: processorsMock.processMonitorDirectDownload,
 }));
 
+// Fork: ebook downloads
+const ebookProcessorsMock = vi.hoisted(() => ({
+  processEbookDownload: vi.fn(),
+  processEbookCleanup: vi.fn(),
+}));
+vi.mock('@/lib/ebooks/download', () => ebookProcessorsMock);
+
 vi.mock('@/lib/db', () => ({
   prisma: prismaMock,
 }));
@@ -693,6 +700,8 @@ describe('JobQueueService', () => {
     }
 
     expect(processorsMock.processSearchIndexers).toHaveBeenCalled();
+    expect(ebookProcessorsMock.processEbookDownload).toHaveBeenCalled();
+    expect(ebookProcessorsMock.processEbookCleanup).toHaveBeenCalled();
     expect(processorsMock.processDownloadTorrent).toHaveBeenCalled();
     expect(processorsMock.processMonitorDownload).toHaveBeenCalled();
     expect(processorsMock.processOrganizeFiles).toHaveBeenCalled();

@@ -302,6 +302,22 @@ most clients).
 After the upload ReadMeABook no longer has the files, so **Regenerate** is only offered while a local
 copy exists.
 
+### 5.5 Ebooks
+
+Settings → **Ebooks**. Standalone ebook downloads from Z-Library and Library Genesis, saved to a
+device from the **Ebooks** page; not sent to Audiobookshelf.
+
+1. Create a free account at z-library.sk (needed; about 10 downloads a day).
+2. **Sign in** with its e-mail and password (stored as account id + encrypted key, not the password).
+   If the sign-in is refused, use **Account id and key** with the `remix_userid` / `remix_userkey`
+   cookies from a browser signed in to Z-Library.
+3. Tick **Ebook downloads → On**, set **Keep files for (days)** (default 30; 0 = until deleted), save.
+4. **Test sources** should show both sources working.
+
+Library Genesis (no account, no limit) is searched together with Z-Library and tried first when it has
+the same file. Files live in the container under `/app/config/ebooks`; they are not part of the
+System backup file. Details: `documentation/features/ebook-downloads.md`.
+
 ---
 
 ## 6. Indexers: AudioBook Bay
@@ -430,6 +446,8 @@ Docker: back up `config`, `pgdata` and `redis`.
 | Prowlarr: `Resource temporarily unavailable (…:443)` | No DNS in the container. Set `--nameserver <dns>` (`pct set <ctid> --nameserver <dns>`), restart. |
 | Upload: "Audiobookshelf already has a folder at …" | Intended: no overwrites. Rename/remove that folder in Audiobookshelf, then **Retry upload**. |
 | Upload settings refuse to save | The API key's user lacks **Can Upload**. |
+| Ebooks: "No mirror answered" / a source shows an error on the Ebooks page | The source's domains changed or are blocked by the network. Add current domains under Settings → Ebooks → Mirrors, then **Test sources**. |
+| Ebooks: "daily download limit reached" | Z-Library's free quota (about 10 a day) is used up; Library Genesis copies still download. |
 
 ---
 

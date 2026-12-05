@@ -20,6 +20,8 @@ export function Header() {
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [showMobileMenu, setShowMobileMenu] = useState(false);
   const [showBookDate, setShowBookDate] = useState(false);
+  // Fork: "Ebooks" link when ebook downloads are on and the user may download files
+  const [showEbooks, setShowEbooks] = useState(false);
   const [showChangePasswordModal, setShowChangePasswordModal] = useState(false);
   const { containerRef, dropdownRef, positionAbove, style } =
     useSmartDropdownPosition(showUserMenu);
@@ -60,6 +62,28 @@ export function Header() {
     }
 
     checkBookDate();
+  }, [user]);
+
+  useEffect(() => {
+    let alive = true;
+    async function checkEbooks() {
+      const accessToken = typeof window !== 'undefined' ? localStorage.getItem('accessToken') : null;
+      if (!user || !accessToken) {
+        setShowEbooks(false);
+        return;
+      }
+      try {
+        const response = await fetch('/api/ebooks/status', { headers: { Authorization: `Bearer ${accessToken}` } });
+        const data = response && typeof response.json === 'function' ? await response.json() : null;
+        if (alive) setShowEbooks(!!(data && data.enabled && data.canDownload));
+      } catch {
+        if (alive) setShowEbooks(false);
+      }
+    }
+    checkEbooks();
+    return () => {
+      alive = false;
+    };
   }, [user]);
 
   const handleLogin = async () => {
@@ -170,6 +194,14 @@ export function Header() {
                 className="text-gray-700 dark:text-gray-300 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
               >
                 BookDate
+              </Link>
+            )}
+            {showEbooks && (
+              <Link
+                href="/ebooks"
+                className="text-gray-700 dark:text-gray-300 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
+              >
+                Ebooks
               </Link>
             )}
             {user && (
@@ -327,6 +359,15 @@ export function Header() {
                   className="px-3 py-2 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-md transition-colors"
                 >
                   BookDate
+                </Link>
+              )}
+              {showEbooks && (
+                <Link
+                  href="/ebooks"
+                  onClick={() => setShowMobileMenu(false)}
+                  className="px-3 py-2 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-md transition-colors"
+                >
+                  Ebooks
                 </Link>
               )}
               {user && (

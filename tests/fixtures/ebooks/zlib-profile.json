@@ -1,0 +1,14 @@
+{
+  "success": 1,
+  "user": {
+    "id": 1234567,
+    "email": "reader@example.com",
+    "name": "reader",
+    "kindle_email": null,
+    "remix_userkey": "REDACTED",
+    "downloads_today": 1,
+    "downloads_limit": 10,
+    "confirmed": 1,
+    "isPremium": 0
+  }
+}

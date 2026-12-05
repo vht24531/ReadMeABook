@@ -20,6 +20,7 @@ import { IndexersTab } from './tabs/IndexersTab/IndexersTab';
 import { DownloadTab } from './tabs/DownloadTab/DownloadTab';
 import { PathsTab } from './tabs/PathsTab/PathsTab';
 import { EbookTab } from './tabs/EbookTab/EbookTab';
+import { EbooksTab } from './tabs/EbooksTab/EbooksTab';
 import { BookDateTab } from './tabs/BookDateTab/BookDateTab';
 import { NotificationsTab } from './tabs/NotificationsTab';
 import { ApiTab } from './tabs/ApiTab/ApiTab';
@@ -329,6 +330,14 @@ function AdminSettingsContent() {
             />
           )}
 
+          {/* Ebooks Tab (fork: standalone ebook downloads) */}
+          {activeTab === 'ebooks' && (
+            <EbooksTab
+              onSuccess={(msg) => setMessage({ type: 'success', text: msg, autoClear: true })}
+              onError={(msg) => setMessage({ type: 'error', text: msg })}
+            />
+          )}
+
           {/* BookDate Tab */}
           {activeTab === 'bookdate' && (
             <BookDateTab
@@ -347,7 +356,7 @@ function AdminSettingsContent() {
           {activeTab === 'system' && <SystemTab />}
 
           {/* Save Button (only for tabs that save through main page) */}
-          {activeTab !== 'ebook' && activeTab !== 'bookdate' && activeTab !== 'notifications' && activeTab !== 'api' && activeTab !== 'system' && (
+          {activeTab !== 'ebook' && activeTab !== 'ebooks' && activeTab !== 'bookdate' && activeTab !== 'notifications' && activeTab !== 'api' && activeTab !== 'system' && (
             <div className="mt-8 flex gap-4">
               <Button
                 onClick={saveSettings}
