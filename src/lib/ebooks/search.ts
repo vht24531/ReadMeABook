@@ -61,6 +61,25 @@ function refKey(c: EbookCandidate): string {
   return 'id' in c.ref ? `${c.source}:${c.ref.id}` : `${c.source}:${c.ref.md5}`;
 }
 
+/** Same book, same format, same size (±1 %) and language: shown once, the copies become fallbacks */
+function lookKey(r: EbookResult): string | null {
+  if (!r.sizeBytes) return null;
+  // ~1 % wide size buckets (log scale), so 718 848 and 719 000 bytes match but 0.7 MB and 2 MB don't
+  const bucket = Math.round(Math.log(r.sizeBytes) / Math.log(1.01));
+  return [normalizeText(r.title), normalizeText(r.author), r.format, r.language ?? '', bucket].join('|');
+}
+
+/** "Weir, Andy" → "Andy Weir" (only for a single "Last, First" name) */
+export function displayAuthor(a: string): string {
+  const t = a.replace(/\s+/g, ' ').replace(/[,;]\s*$/, '').trim();
+  const parts = t.split(',');
+  if (parts.length === 2 && !/[;&]| and /i.test(t)) {
+    const [last, first] = parts.map((p) => p.trim());
+    if (last && first && last.split(' ').length <= 2 && first.split(' ').length <= 3) return `${first} ${last}`;
+  }
+  return t;
+}
+
 /** 0..100: share of query words found in title + author, with a bonus for a title match */
 export function matchScore(query: string, c: Pick<EbookCandidate, 'title' | 'author'>): number {
   const q = words(query);
@@ -101,7 +120,7 @@ export function mergeCandidates(all: EbookCandidate[]): EbookResult[] {
     const key = refKey(c);
     const existing = byKey.get(key);
     if (existing) {
-      if (!existing.sources.some((s) => s.source === c.source)) existing.sources.push({ source: c.source, ref: c.ref });
+      if (!existing.sources.some((s) => JSON.stringify(s.ref) === JSON.stringify(c.ref))) existing.sources.push({ source: c.source, ref: c.ref });
       // Keep the richer metadata: Z-Library lists covers and cleaner titles
       if (!existing.coverUrl && c.coverUrl) existing.coverUrl = c.coverUrl;
       if (c.source === 'zlibrary') {
@@ -112,12 +131,27 @@ export function mergeCandidates(all: EbookCandidate[]): EbookResult[] {
       continue;
     }
     const { source, ref, ...meta } = c;
-    byKey.set(key, { ...meta, key, sources: [{ source, ref }], score: 0 });
+    byKey.set(key, { ...meta, author: displayAuthor(meta.author), key, sources: [{ source, ref }], score: 0 });
   }
+  // Second pass: near-identical copies (different MD5, same book/format/size) collapse into one
+  const byLook = new Map<string, EbookResult>();
+  const out: EbookResult[] = [];
   for (const r of byKey.values()) {
+    r.author = displayAuthor(r.author);
+    const lk = lookKey(r);
+    const twin = lk ? byLook.get(lk) : undefined;
+    if (twin) {
+      for (const s of r.sources) if (twin.sources.length < 4 && !twin.sources.some((x) => JSON.stringify(x.ref) === JSON.stringify(s.ref))) twin.sources.push(s);
+      if (!twin.coverUrl && r.coverUrl) twin.coverUrl = r.coverUrl;
+      continue;
+    }
+    if (lk) byLook.set(lk, r);
+    out.push(r);
+  }
+  for (const r of out) {
     r.sources.sort((a, b) => DOWNLOAD_ORDER.indexOf(a.source) - DOWNLOAD_ORDER.indexOf(b.source));
   }
-  return [...byKey.values()];
+  return out;
 }
 
 export async function searchEbooks(

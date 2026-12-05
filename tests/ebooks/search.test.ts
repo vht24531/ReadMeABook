@@ -3,7 +3,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { matchScore, mergeCandidates, rankResults, searchEbooks } from '@/lib/ebooks/search';
+import { displayAuthor, matchScore, mergeCandidates, rankResults, searchEbooks } from '@/lib/ebooks/search';
 import { EbookSourceError, type EbookCandidate, type EbookSource } from '@/lib/ebooks/types';
 
 const c = (over: Partial<EbookCandidate>): EbookCandidate => ({
@@ -30,6 +30,25 @@ describe('mergeCandidates', () => {
     expect(both.title).toBe('Project Hail Mary');
     expect(both.coverUrl).toBe('https://cover');
     expect(both.identifiers.sort()).toEqual(['978', 'ASIN1']);
+  });
+
+  it('collapses near-identical copies (same book, format, size, language) into one result with fallbacks', () => {
+    const merged = mergeCandidates([
+      c({ ref: { md5: '1'.repeat(32) }, md5: '1'.repeat(32), sizeBytes: 718_848, language: 'english' }),
+      c({ ref: { md5: '2'.repeat(32) }, md5: '2'.repeat(32), sizeBytes: 719_000, language: 'english', author: 'Weir, Andy' }),
+      c({ ref: { md5: '3'.repeat(32) }, md5: '3'.repeat(32), sizeBytes: 2_000_000, language: 'english' }),
+      c({ ref: { md5: '4'.repeat(32) }, md5: '4'.repeat(32), sizeBytes: 718_848, language: 'italian' }),
+    ]);
+    expect(merged).toHaveLength(3);
+    expect(merged[0].sources.map((s) => (s.ref as { md5: string }).md5)).toEqual(['1'.repeat(32), '2'.repeat(32)]);
+  });
+
+  it('shows "Last, First" authors as "First Last"', () => {
+    expect(displayAuthor('Weir, Andy')).toBe('Andy Weir');
+    expect(displayAuthor('Andy Weir,')).toBe('Andy Weir');
+    expect(displayAuthor('Pratchett, Terry; Gaiman, Neil')).toBe('Pratchett, Terry; Gaiman, Neil');
+    expect(displayAuthor('Le Guin, Ursula K.')).toBe('Ursula K. Le Guin');
+    expect(mergeCandidates([c({ author: 'Weir, Andy' })])[0].author).toBe('Andy Weir');
   });
 
   it('drops entries without a format', () => {

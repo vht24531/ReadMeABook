@@ -118,13 +118,13 @@ export function EbooksTab({ onSuccess, onError }: Props) {
               id="ebooks-format"
               value={draft.format}
               onChange={(e) => set({ format: e.target.value })}
-              className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 text-sm"
+              className="block w-full rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 px-4 py-2 text-base text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
             >
               {FORMATS.map((f) => (
                 <option key={f.value} value={f.value}>{f.label}</option>
               ))}
             </select>
-            <p className={hint}>Users can pick another format when searching.</p>
+            <p className={hint}>Users can change it per search.</p>
           </div>
           <div>
             <label className={label} htmlFor="ebooks-language">Preferred language</label>

@@ -108,7 +108,7 @@ function EbooksContent() {
   return (
     <main className="container mx-auto px-4 py-8 max-w-6xl">
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_340px]">
-        <section className="space-y-5 min-w-0">
+        <section className="space-y-5 min-w-0 order-2 lg:order-1">
           <div className="space-y-1">
             <h1 className="text-3xl font-bold text-gray-900 dark:text-gray-100">Ebooks</h1>
             <p className="text-sm text-gray-600 dark:text-gray-400">
@@ -127,6 +127,8 @@ function EbooksContent() {
                 onChange={(e) => setInput(e.target.value)}
                 placeholder="Title, author or ISBN"
                 aria-label="Search ebooks"
+                spellCheck={false}
+                autoComplete="off"
                 className="w-full pl-10 pr-3 py-3 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
               />
             </div>
@@ -175,7 +177,7 @@ function EbooksContent() {
           )}
         </section>
 
-        <aside className="space-y-3 lg:sticky lg:top-4 self-start" aria-label="My ebooks">
+        <aside className={`space-y-3 lg:sticky lg:top-4 self-start order-1 lg:order-2 ${downloads.length === 0 ? 'hidden lg:block' : ''}`} aria-label="My ebooks">
           <h2 className="text-sm font-semibold text-gray-900 dark:text-gray-100 uppercase tracking-wider">
             {user?.role === 'admin' ? 'Downloaded ebooks' : 'My ebooks'}
           </h2>

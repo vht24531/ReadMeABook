@@ -9,7 +9,7 @@ import React from 'react';
 import { cn } from '@/lib/utils/cn';
 import { formatBytes, type EbookResult } from '@/lib/hooks/useEbooks';
 
-const SOURCE_LABEL: Record<string, string> = { zlibrary: 'Z-Library', libgen: 'LibGen' };
+const SOURCE_LABEL: Record<string, string> = { zlibrary: 'Z-Library', libgen: 'Library Genesis' };
 
 export function BookCover({ url, title, className }: { url?: string | null; title: string; className?: string }) {
   const [failed, setFailed] = React.useState(false);
@@ -46,8 +46,8 @@ export function EbookResultCard({ result: r, busy, queued, onDownload }: Props) 
           {meta && <span className="text-gray-500 dark:text-gray-400">{meta}</span>}
         </div>
         <div className="mt-auto pt-2 flex flex-wrap items-center justify-between gap-2">
-          <span className="text-[11px] text-gray-400 dark:text-gray-500">
-            {r.sources.map((s) => SOURCE_LABEL[s.source] ?? s.source).join(' + ')}
+          <span className="text-xs text-gray-500 dark:text-gray-400">
+            {[...new Set(r.sources.map((s) => SOURCE_LABEL[s.source] ?? s.source))].join(' + ')}
           </span>
           <button
             type="button"

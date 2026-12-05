@@ -98,8 +98,11 @@ export function useEbookDownloads() {
   return { downloads: data?.downloads ?? [], retentionDays: data?.retentionDays, error, isLoading, mutate };
 }
 
-async function jsonOrError(res: Response): Promise<any> {
-  let body: any = {};
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- JSON from our own routes
+type Json = Record<string, any>;
+
+async function jsonOrError(res: Response): Promise<Json> {
+  let body: Json = {};
   try {
     body = await res.json();
   } catch {

@@ -24,12 +24,15 @@ export interface SourceTest {
   downloadsLimit?: number;
 }
 
-async function call(method: string, body?: unknown): Promise<{ ok: boolean; data: any }> {
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- loosely typed JSON from our own route
+type Json = Record<string, any>;
+
+async function call(method: string, body?: unknown): Promise<{ ok: boolean; data: Json }> {
   const res = await fetchWithAuth('/api/admin/settings/ebooks', {
     method,
     ...(body !== undefined ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}),
   });
-  let data: any = {};
+  let data: Json = {};
   try {
     data = await res.json();
   } catch {
@@ -53,7 +56,7 @@ export function useEbooksSettings(onSuccess: (m: string) => void, onError: (m: s
     let alive = true;
     call('GET').then(({ ok, data }) => {
       if (!alive) return;
-      if (ok) apply(data);
+      if (ok) apply(data as EbooksSettingsView);
       else onError(data.error || 'Could not load the ebook settings');
     });
     return () => {
@@ -71,7 +74,7 @@ export function useEbooksSettings(onSuccess: (m: string) => void, onError: (m: s
           onError(data.error || 'Z-Library sign-in failed');
           return false;
         }
-        apply(data);
+        apply(data as EbooksSettingsView);
         setTests(data.account ? { zlibrary: { ok: true, message: `Signed in as ${data.account.name || data.account.email}`, downloadsToday: data.account.downloadsToday, downloadsLimit: data.account.downloadsLimit } } : null);
         onSuccess('Z-Library account connected');
         return true;
@@ -87,7 +90,7 @@ export function useEbooksSettings(onSuccess: (m: string) => void, onError: (m: s
     try {
       const { ok, data } = await call('POST', { action: 'logout' });
       if (!ok) return onError(data.error || 'Could not remove the account');
-      apply(data);
+      apply(data as EbooksSettingsView);
       setTests(null);
       onSuccess('Z-Library account removed; ebook downloads are off');
     } finally {
@@ -120,7 +123,7 @@ export function useEbooksSettings(onSuccess: (m: string) => void, onError: (m: s
         language: draft.language,
       });
       if (!ok) return onError(data.error || 'Could not save');
-      apply(data);
+      apply(data as EbooksSettingsView);
       onSuccess('Ebook settings saved');
     } finally {
       setBusy(null);

@@ -59,7 +59,10 @@ function authHeaders(s: ZlibSession | null): Record<string, string> {
   return h;
 }
 
-async function readJson(res: Response, host: string): Promise<Record<string, any>> {
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- third-party JSON, fields checked where used
+type Json = Record<string, any>;
+
+async function readJson(res: Response, host: string): Promise<Json> {
   assertUsable(res, host);
   const text = await res.text();
   try {
@@ -71,7 +74,7 @@ async function readJson(res: Response, host: string): Promise<Record<string, any
 }
 
 /** Maps Z-Library's error text to a kind the UI can explain */
-function apiError(body: Record<string, any>): EbookSourceError {
+function apiError(body: Json): EbookSourceError {
   const msg = String(body.error || body.message || 'Z-Library refused the request');
   if (/credential|login|password|auth/i.test(msg)) return new EbookSourceError(`Z-Library: ${msg}`, 'auth');
   if (/limit|daily/i.test(msg)) return new EbookSourceError(`Z-Library: ${msg}`, 'quota');

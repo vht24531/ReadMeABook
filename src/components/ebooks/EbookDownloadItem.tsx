@@ -56,6 +56,7 @@ export function EbookDownloadItem({ item: d, showOwner, onSave, onDelete, onRetr
         <p className="mt-1 text-[11px] text-gray-500 dark:text-gray-400">
           <span className="uppercase font-semibold">{d.format}</span>
           {d.sizeBytes ? ` · ${formatBytes(d.sizeBytes)}` : ''}
+          {d.language ? ` · ${d.language[0].toUpperCase()}${d.language.slice(1)}` : ''}
           {d.status === 'ready' ? ` · ${d.sourceLabel}` : ''}
           {expiry ? ` · ${expiry}` : ''}
         </p>
@@ -79,7 +80,7 @@ export function EbookDownloadItem({ item: d, showOwner, onSave, onDelete, onRetr
               Retry
             </button>
           )}
-          <button type="button" onClick={onDelete} disabled={busy} className="px-3 py-1 rounded-lg text-xs font-medium text-gray-500 hover:text-red-600 dark:text-gray-400 dark:hover:text-red-400" aria-label={`Delete ${d.title}`}>
+          <button type="button" onClick={onDelete} disabled={busy} className="px-3 py-1 rounded-lg text-xs font-medium text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-500/10" aria-label={`Delete ${d.title}`}>
             Delete
           </button>
         </div>
