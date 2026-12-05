@@ -124,7 +124,7 @@ function EbooksContent() {
           {status.retentionDays > 0 ? ` for ${status.retentionDays} days` : ' until you delete them'}; save them on any device.
         </p>
       </div>
-      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_360px]">
         <section className="space-y-5 min-w-0 order-2 lg:order-1">
           <form onSubmit={(e) => { e.preventDefault(); setQuery(input); }} className="flex flex-col sm:flex-row gap-2">
             <div className="relative flex-1">
@@ -172,7 +172,7 @@ function EbooksContent() {
           {!isLoading && data && (
             data.results.length ? (
               <>
-                <p className="text-xs text-gray-500 dark:text-gray-400">{data.results.length} files</p>
+                <p className="text-xs text-gray-500 dark:text-gray-400">{data.results.length} {data.results.length === 1 ? 'result' : 'results'}</p>
                 <ul className="grid gap-3 sm:grid-cols-2">
                   {data.results.map((r) => (
                     <EbookResultCard key={r.key} result={r} busy={busy === r.key} queued={added.has(r.key) || downloadedKeys.has(sig(r.title, r.format, r.sizeBytes))} onDownload={() => download(r.key)} />

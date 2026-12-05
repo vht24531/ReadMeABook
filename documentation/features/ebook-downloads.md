@@ -31,7 +31,7 @@ The **Ebooks** link appears in the header when the feature is on and the user ma
 3. **Download** queues the file. *My ebooks* shows *Waiting* → *Downloading N%* → *Ready*.
 4. **Save to device** downloads it through the browser (a short-lived link bound to that ebook).
 5. **Delete** removes the file at once; otherwise it is removed after the retention period
-   (*Deleted in N days* on the item). Failed downloads can be retried and are removed after 7 days.
+   (*Expires in N days* on the item). Failed downloads can be retried and are removed after 7 days.
 
 Admins see everyone's downloads (with the user's name); users see their own.
 

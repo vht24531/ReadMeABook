@@ -69,9 +69,21 @@ function lookKey(r: EbookResult): string | null {
   return [normalizeText(r.title), normalizeText(r.author), r.format, r.language ?? '', bucket].join('|');
 }
 
+/** "Dune - Frank Herbert" → "Dune" when the tail repeats the author */
+export function cleanTitle(title: string, author: string): string {
+  const t = title.replace(/\s+/g, ' ').trim();
+  const m = /^(.+?)\s+[-–—]\s+(.+)$/.exec(t);
+  if (!m) return t;
+  const surnames = normalizeText(displayAuthor(author)).split(' ').filter((w) => w.length > 2);
+  const tail = normalizeText(m[2]);
+  return surnames.length && surnames.some((s) => tail.split(' ').includes(s)) && tail.split(' ').length <= 4 ? m[1].trim() : t;
+}
+
 /** "Weir, Andy" → "Andy Weir" (only for a single "Last, First" name) */
 export function displayAuthor(a: string): string {
-  const t = a.replace(/\s+/g, ' ').replace(/[,;]\s*$/, '').trim();
+  const t = a.replace(/\s+/g, ' ').replace(/\s*;\s*/g, '; ').replace(/[,;]\s*$/, '').trim();
+  // Several authors: flip each "Last, First"
+  if (t.includes('; ')) return t.split('; ').map((x) => displayAuthor(x)).join(', ');
   const parts = t.split(',');
   if (parts.length === 2 && !/[;&]| and /i.test(t)) {
     const [last, first] = parts.map((p) => p.trim());
@@ -131,7 +143,7 @@ export function mergeCandidates(all: EbookCandidate[]): EbookResult[] {
       continue;
     }
     const { source, ref, ...meta } = c;
-    byKey.set(key, { ...meta, author: displayAuthor(meta.author), key, sources: [{ source, ref }], score: 0 });
+    byKey.set(key, { ...meta, title: cleanTitle(meta.title, meta.author), author: displayAuthor(meta.author), key, sources: [{ source, ref }], score: 0 });
   }
   // Second pass: near-identical copies (different MD5, same book/format/size) collapse into one
   const byLook = new Map<string, EbookResult>();

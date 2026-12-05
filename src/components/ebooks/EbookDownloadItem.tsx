@@ -13,9 +13,9 @@ import { BookCover } from './EbookResultCard';
 function daysLeft(iso: string | null): string | null {
   if (!iso) return null;
   const ms = new Date(iso).getTime() - Date.now();
-  if (ms <= 0) return 'Deleted soon';
+  if (ms <= 0) return 'Expires soon';
   const d = Math.ceil(ms / 86_400_000);
-  return d === 1 ? 'Deleted tomorrow' : `Deleted in ${d} days`;
+  return d === 1 ? 'Expires tomorrow' : `Expires in ${d} days`;
 }
 
 interface Props {
@@ -53,13 +53,11 @@ export function EbookDownloadItem({ item: d, showOwner, onSave, onDelete, onRetr
             {d.status === 'ready' ? 'Ready' : d.status === 'failed' ? 'Failed' : d.status === 'queued' ? 'Waiting' : `Downloading ${d.progress}%`}
           </span>
         </div>
-        <p className="mt-1 text-xs text-gray-600 dark:text-gray-400">
+        <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-gray-600 dark:text-gray-400">
           <span className="px-1.5 py-0.5 rounded font-semibold uppercase bg-blue-50 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300">{d.format}</span>
-          {d.sizeBytes ? ` · ${formatBytes(d.sizeBytes)}` : ''}
-          {d.language ? ` · ${d.language[0].toUpperCase()}${d.language.slice(1)}` : ''}
-          {d.status === 'ready' ? ` · ${d.sourceLabel}` : ''}
-          {expiry ? ` · ${expiry}` : ''}
-        </p>
+          <span>{[formatBytes(d.sizeBytes), d.language ? d.language[0].toUpperCase() + d.language.slice(1) : '', d.status === 'ready' ? d.sourceLabel : ''].filter(Boolean).join(' · ')}</span>
+        </div>
+        {expiry && <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">{expiry}</p>}
         {active && (
           <div className="mt-2 h-1 rounded-full bg-gray-100 dark:bg-white/[0.06] overflow-hidden" aria-hidden>
             <div className={cn('h-full bg-blue-500 transition-all', d.status === 'queued' && 'animate-pulse w-1/4')} style={d.status === 'downloading' ? { width: `${Math.max(4, d.progress)}%` } : undefined} />

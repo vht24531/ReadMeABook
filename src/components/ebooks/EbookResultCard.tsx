@@ -45,8 +45,8 @@ export function EbookResultCard({ result: r, busy, queued, onDownload }: Props) 
           <span className="px-1.5 py-0.5 rounded font-semibold uppercase bg-blue-50 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300">{r.format}</span>
           {meta && <span className="text-gray-500 dark:text-gray-400">{meta}</span>}
         </div>
-        <div className="mt-auto pt-2 flex flex-wrap items-center justify-between gap-2">
-          <span className="text-xs text-gray-500 dark:text-gray-400">
+        <div className="mt-auto pt-2 flex items-end justify-between gap-2">
+          <span className="text-xs text-gray-500 dark:text-gray-400 min-w-0">
             {[...new Set(r.sources.map((s) => SOURCE_LABEL[s.source] ?? s.source))].join(' + ')}
           </span>
           <button
@@ -54,7 +54,7 @@ export function EbookResultCard({ result: r, busy, queued, onDownload }: Props) 
             onClick={onDownload}
             disabled={busy || queued}
             className={cn(
-              'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium transition-colors',
+              'flex-shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap',
               queued
                 ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300 cursor-default'
                 : 'bg-blue-600 hover:bg-blue-700 text-white disabled:opacity-60'

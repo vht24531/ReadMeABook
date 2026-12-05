@@ -69,7 +69,7 @@ describe('EbookDownloadItem', () => {
     const h = handlers();
     render(<ul><EbookDownloadItem item={item()} showOwner={false} busy={false} {...h} /></ul>);
     expect(screen.getByText('Ready')).toBeTruthy();
-    expect(screen.getByText(/Deleted in 14 days/)).toBeTruthy();
+    expect(screen.getByText(/Expires in 14 days/)).toBeTruthy();
     expect(screen.getByText(/Z-Library/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /Save to device/ }));
     expect(h.onSave).toHaveBeenCalled();
@@ -94,7 +94,7 @@ describe('EbookDownloadItem', () => {
   it('admins see whose download it is; kept files show no expiry', () => {
     render(<ul><EbookDownloadItem item={item({ user: { id: 'u2', name: 'reader' }, expiresAt: null })} showOwner busy={false} {...handlers()} /></ul>);
     expect(screen.getByText(/for reader/)).toBeTruthy();
-    expect(screen.queryByText(/Deleted in/)).toBeNull();
+    expect(screen.queryByText(/Expires in/)).toBeNull();
   });
 
   it('Delete calls back', () => {

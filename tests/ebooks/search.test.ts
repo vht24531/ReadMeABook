@@ -3,7 +3,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { displayAuthor, matchScore, mergeCandidates, rankResults, searchEbooks } from '@/lib/ebooks/search';
+import { cleanTitle, displayAuthor, matchScore, mergeCandidates, rankResults, searchEbooks } from '@/lib/ebooks/search';
 import { EbookSourceError, type EbookCandidate, type EbookSource } from '@/lib/ebooks/types';
 
 const c = (over: Partial<EbookCandidate>): EbookCandidate => ({
@@ -46,9 +46,16 @@ describe('mergeCandidates', () => {
   it('shows "Last, First" authors as "First Last"', () => {
     expect(displayAuthor('Weir, Andy')).toBe('Andy Weir');
     expect(displayAuthor('Andy Weir,')).toBe('Andy Weir');
-    expect(displayAuthor('Pratchett, Terry; Gaiman, Neil')).toBe('Pratchett, Terry; Gaiman, Neil');
+    expect(displayAuthor('Pratchett, Terry; Gaiman, Neil')).toBe('Terry Pratchett, Neil Gaiman');
+    expect(displayAuthor('Herbert, Frank;Santos, Domingo')).toBe('Frank Herbert, Domingo Santos');
     expect(displayAuthor('Le Guin, Ursula K.')).toBe('Ursula K. Le Guin');
     expect(mergeCandidates([c({ author: 'Weir, Andy' })])[0].author).toBe('Andy Weir');
+  });
+
+  it('drops a trailing " - Author" from titles', () => {
+    expect(cleanTitle('Dune - Frank Herbert', 'Herbert, Frank')).toBe('Dune');
+    expect(cleanTitle('Star Wars - A New Hope', 'George Lucas')).toBe('Star Wars - A New Hope');
+    expect(mergeCandidates([c({ title: 'Project Hail Mary - Andy Weir' })])[0].title).toBe('Project Hail Mary');
   });
 
   it('drops entries without a format', () => {
