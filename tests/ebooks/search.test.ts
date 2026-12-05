@@ -46,8 +46,11 @@ describe('mergeCandidates', () => {
   it('shows "Last, First" authors as "First Last"', () => {
     expect(displayAuthor('Weir, Andy')).toBe('Andy Weir');
     expect(displayAuthor('Andy Weir,')).toBe('Andy Weir');
-    expect(displayAuthor('Pratchett, Terry; Gaiman, Neil')).toBe('Terry Pratchett, Neil Gaiman');
-    expect(displayAuthor('Herbert, Frank;Santos, Domingo')).toBe('Frank Herbert, Domingo Santos');
+    expect(displayAuthor('Pratchett, Terry; Gaiman, Neil')).toBe('Terry Pratchett & Neil Gaiman');
+    expect(displayAuthor('Herbert, Frank;Santos, Domingo')).toBe('Frank Herbert & Domingo Santos');
+    // idempotent: applying it again changes nothing
+    expect(displayAuthor(displayAuthor('Herbert, Frank;Santos, Domingo'))).toBe('Frank Herbert & Domingo Santos');
+    expect(mergeCandidates([c({ author: 'Herbert, Frank;Santos, Domingo', sizeBytes: 2_000_000 })])[0].author).toBe('Frank Herbert & Domingo Santos');
     expect(displayAuthor('Le Guin, Ursula K.')).toBe('Ursula K. Le Guin');
     expect(mergeCandidates([c({ author: 'Weir, Andy' })])[0].author).toBe('Andy Weir');
   });

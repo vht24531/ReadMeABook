@@ -83,7 +83,8 @@ export function cleanTitle(title: string, author: string): string {
 export function displayAuthor(a: string): string {
   const t = a.replace(/\s+/g, ' ').replace(/\s*;\s*/g, '; ').replace(/[,;]\s*$/, '').trim();
   // Several authors: flip each "Last, First"
-  if (t.includes('; ')) return t.split('; ').map((x) => displayAuthor(x)).join(', ');
+  // (joined with ' & ' so a second pass leaves the result alone)
+  if (t.includes('; ')) return t.split('; ').map((x) => displayAuthor(x)).join(' & ');
   const parts = t.split(',');
   if (parts.length === 2 && !/[;&]| and /i.test(t)) {
     const [last, first] = parts.map((p) => p.trim());
@@ -149,7 +150,6 @@ export function mergeCandidates(all: EbookCandidate[]): EbookResult[] {
   const byLook = new Map<string, EbookResult>();
   const out: EbookResult[] = [];
   for (const r of byKey.values()) {
-    r.author = displayAuthor(r.author);
     const lk = lookKey(r);
     const twin = lk ? byLook.get(lk) : undefined;
     if (twin) {
